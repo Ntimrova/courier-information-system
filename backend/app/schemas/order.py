@@ -111,6 +111,12 @@ class OrderStatusChange(BaseModel):
     comment: TrimmedStr | None = Field(default=None, max_length=500)
 
 
+class OrderAssignCourier(BaseModel):
+    """Призначення кур'єра на замовлення, що очікує забору."""
+
+    courier_id: int
+
+
 class OrderCancel(BaseModel):
     """Скасування замовлення з необов'язковою причиною."""
 
@@ -139,12 +145,18 @@ class OrderRead(BaseModel):
     tracking_number: str
     customer_id: int
     customer: UserShort | None = None
+    courier_id: int | None = None
+    courier: UserShort | None = None
     sender_name: str
     sender_phone: str
     pickup_address: str
+    pickup_lat: float | None = None
+    pickup_lng: float | None = None
     recipient_name: str
     recipient_phone: str
     delivery_address: str
+    delivery_lat: float | None = None
+    delivery_lng: float | None = None
     package_description: str
     package_weight: Decimal
     package_size: PackageSize
@@ -166,9 +178,34 @@ class OrderListItem(BaseModel):
     tracking_number: str
     customer_id: int
     customer: UserShort | None = None
+    courier_id: int | None = None
+    courier: UserShort | None = None
     pickup_address: str
+    pickup_lat: float | None = None
+    pickup_lng: float | None = None
     delivery_address: str
+    delivery_lat: float | None = None
+    delivery_lng: float | None = None
     delivery_type: DeliveryType
     desired_delivery_date: date
     status: OrderStatus
     created_at: datetime
+
+
+class RouteStop(BaseModel):
+    """Одна зупинка в маршруті кур'єра на сьогодні."""
+
+    order_id: int
+    tracking_number: str
+    stage: str = Field(description="pickup або delivery - куди саме їхати далі")
+    address: str
+    lat: float
+    lng: float
+    status: OrderStatus
+
+
+class RouteResponse(BaseModel):
+    """Побудований маршрут: зупинки за найближчим сусідом і сумарна відстань."""
+
+    stops: list[RouteStop]
+    total_distance_km: float

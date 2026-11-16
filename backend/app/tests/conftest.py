@@ -27,6 +27,7 @@ TEST_DATABASE_URL = os.getenv(
 # середовища до першого імпорту `app.*`.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-not-for-production")
+os.environ.setdefault("GEOCODING_ENABLED", "false")
 
 from alembic.config import Config as AlembicConfig  # noqa: E402
 
@@ -46,6 +47,7 @@ TABLES_TO_CLEAN = (
     "order_status_history",
     "orders",
     "order_tracking_counters",
+    "courier_profiles",
     "users",
 )
 
@@ -158,6 +160,18 @@ def courier(db_session: Session) -> User:
         first_name="Ігор",
         last_name="Кур'єренко",
         phone="+380670000004",
+    )
+
+
+@pytest.fixture()
+def second_courier(db_session: Session) -> User:
+    return create_user(
+        db_session,
+        email="courier2@test.ua",
+        role=UserRole.COURIER,
+        first_name="Марія",
+        last_name="Веломоторенко",
+        phone="+380670000007",
     )
 
 

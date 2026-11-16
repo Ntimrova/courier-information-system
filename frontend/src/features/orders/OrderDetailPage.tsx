@@ -22,12 +22,15 @@ import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 
 import { ordersApi } from '@/api/endpoints';
 import {
+  canAssignCourier,
   canCancelOrder,
   canChangeOrderStatus,
   canEditOrder,
+  courierNextStatuses,
   nextStatuses,
 } from '@/auth/permissions';
 import { useAuth } from '@/auth/useAuth';
+import { AssignCourierDialog } from '@/features/orders/AssignCourierDialog';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { useNotify } from '@/components/common/NotifyContext';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -60,6 +63,7 @@ export function OrderDetailPage() {
   const queryClient = useQueryClient();
 
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
   const [statusValue, setStatusValue] = useState<OrderStatus | ''>('');
   const [statusComment, setStatusComment] = useState('');
 
@@ -105,6 +109,16 @@ export function OrderDetailPage() {
     },
   });
 
+  const assignMutation = useMutation({
+    mutationFn: (courierId: number) => ordersApi.assignCourier(orderId, courierId),
+    onSuccess: async () => {
+      notify(t.courierAssigned);
+      setAssignOpen(false);
+      await refreshAll();
+    },
+    onError: (error) => notify(errorMessage(error), 'error'),
+  });
+
   if (orderQuery.isPending) return <LoadingState />;
   if (orderQuery.isError) {
     return <ErrorState error={orderQuery.error} onRetry={() => orderQuery.refetch()} />;
@@ -114,9 +128,16 @@ export function OrderDetailPage() {
   const isOwnOrder = user?.id === order.customer_id;
   const canEdit = user ? canEditOrder(user.role, order.status, isOwnOrder) : false;
   const canCancel = user ? canCancelOrder(user.role, order.status, isOwnOrder) : false;
-  const canChangeStatus = user ? canChangeOrderStatus(user.role) : false;
+  const canChangeStatus = user
+    ? canChangeOrderStatus(user.role, { courier_id: order.courier_id }, user.id)
+    : false;
+  const canAssign = user ? canAssignCourier(user.role, order.status) : false;
   // Скасування має власну кнопку, тож зі списку статусів його прибираємо.
-  const availableStatuses = nextStatuses(order.status).filter((value) => value !== 'CANCELLED');
+  // Кур'єру показуємо лише ті статуси, якими він реально керує.
+  const availableStatuses =
+    user?.role === 'COURIER'
+      ? courierNextStatuses(order.status)
+      : nextStatuses(order.status).filter((value) => value !== 'CANCELLED');
 
   return (
     <Box>
@@ -137,6 +158,11 @@ export function OrderDetailPage() {
                 {t.actionEdit}
               </Button>
             ) : null}
+            {canAssign ? (
+              <Button variant="outlined" onClick={() => setAssignOpen(true)}>
+                {t.actionAssignCourier}
+              </Button>
+            ) : null}
             {canCancel ? (
               <Button color="error" variant="outlined" onClick={() => setCancelOpen(true)}>
                 {t.actionCancelOrder}
@@ -148,12 +174,17 @@ export function OrderDetailPage() {
 
       <Stack spacing={3}>
         <Paper variant="outlined" sx={{ p: 2.5 }}>
-          <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}>
             <Typography variant="subtitle1">{t.colStatus}:</Typography>
             <StatusChip status={order.status} size="medium" />
             {order.cancelled_at ? (
               <Typography variant="body2" color="text.secondary">
                 {formatDateTime(order.cancelled_at)}
+              </Typography>
+            ) : null}
+            {order.courier ? (
+              <Typography variant="body2" color="text.secondary">
+                {t.fieldCourier}: <strong>{order.courier.full_name}</strong>
               </Typography>
             ) : null}
           </Stack>
@@ -317,6 +348,13 @@ export function OrderDetailPage() {
         busy={cancelMutation.isPending}
         onConfirm={(comment) => cancelMutation.mutate(comment)}
         onClose={() => setCancelOpen(false)}
+      />
+
+      <AssignCourierDialog
+        open={assignOpen}
+        busy={assignMutation.isPending}
+        onAssign={(courierId) => assignMutation.mutate(courierId)}
+        onClose={() => setAssignOpen(false)}
       />
     </Box>
   );

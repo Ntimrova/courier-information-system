@@ -12,6 +12,7 @@ from app.core.enums import UserRole
 from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:  # pragma: no cover
+    from app.models.courier_profile import CourierProfile
     from app.models.order import Order
     from app.models.order_status_history import OrderStatusHistory
 
@@ -42,9 +43,18 @@ class User(Base, TimestampMixin):
         foreign_keys="Order.customer_id",
         cascade="save-update, merge",
     )
+    assigned_orders: Mapped[list[Order]] = relationship(
+        back_populates="courier",
+        foreign_keys="Order.courier_id",
+    )
     status_changes: Mapped[list[OrderStatusHistory]] = relationship(
         back_populates="changed_by",
         foreign_keys="OrderStatusHistory.changed_by_user_id",
+    )
+    courier_profile: Mapped[CourierProfile | None] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False,
     )
 
     __table_args__ = (

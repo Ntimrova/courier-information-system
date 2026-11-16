@@ -1,6 +1,6 @@
 import AddIcon from '@mui/icons-material/Add';
+import RouteIcon from '@mui/icons-material/AltRoute';
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -55,12 +55,15 @@ export function DashboardPage() {
   const summary = query.data;
   const counters = summary.counters;
   const isCustomer = summary.scope === 'own';
+  const isCourier = summary.scope === 'assigned';
 
   return (
     <Box>
       <PageHeader
         title={`${t.dashboardGreeting}, ${user?.first_name ?? ''}!`}
-        subtitle={isCustomer ? t.myOrdersTitle : t.dashboardTitle}
+        subtitle={
+          isCustomer ? t.myOrdersTitle : isCourier ? t.navMyDeliveries : t.dashboardTitle
+        }
         action={
           user && canCreateOrders(user.role) ? (
             <Button
@@ -71,15 +74,18 @@ export function DashboardPage() {
             >
               {t.navNewOrder}
             </Button>
+          ) : isCourier ? (
+            <Button
+              component={RouterLink}
+              to="/route"
+              variant="contained"
+              startIcon={<RouteIcon />}
+            >
+              {t.navRoute}
+            </Button>
           ) : undefined
         }
       />
-
-      {summary.scope === 'none' ? (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          {t.courierComingSoon}
-        </Alert>
-      ) : null}
 
       <Stack direction="row" flexWrap="wrap" gap={2} sx={{ mb: 4 }}>
         <StatCard label={t.statTotal} value={counters.total} />
@@ -87,7 +93,7 @@ export function DashboardPage() {
         <StatCard label={t.statConfirmed} value={counters.confirmed} color="primary.main" />
         <StatCard label={t.statWaiting} value={counters.waiting_for_courier} color="warning.main" />
         <StatCard label={t.statCancelled} value={counters.cancelled} color="error.main" />
-        {isCustomer ? (
+        {isCustomer || isCourier ? (
           <StatCard label={t.statActive} value={counters.active} color="success.main" />
         ) : null}
         {summary.total_users !== null ? (

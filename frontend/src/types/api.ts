@@ -3,25 +3,38 @@
 export const USER_ROLES = ['ADMIN', 'DISPATCHER', 'COURIER', 'CUSTOMER'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-/** Статуси, доступні в першій частині системи. */
-export const ORDER_STATUSES = ['CREATED', 'CONFIRMED', 'WAITING_FOR_COURIER', 'CANCELLED'] as const;
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-/** Статуси частин 2 і 3: backend їх знає, але поки не встановлює. */
-export const FUTURE_ORDER_STATUSES = [
+/** Статуси замовлення, включно з кур'єрською доставкою (частина 2). */
+export const ORDER_STATUSES = [
+  'CREATED',
+  'CONFIRMED',
+  'WAITING_FOR_COURIER',
   'COURIER_ASSIGNED',
   'PICKED_UP',
   'IN_TRANSIT',
   'DELIVERED',
   'DELIVERY_FAILED',
+  'CANCELLED',
 ] as const;
-export type AnyOrderStatus = OrderStatus | (typeof FUTURE_ORDER_STATUSES)[number];
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** Залишено заради сумісності: тепер це те саме, що й OrderStatus. */
+export type AnyOrderStatus = OrderStatus;
 
 export const DELIVERY_TYPES = ['STANDARD', 'EXPRESS'] as const;
 export type DeliveryType = (typeof DELIVERY_TYPES)[number];
 
 export const PACKAGE_SIZES = ['SMALL', 'MEDIUM', 'LARGE'] as const;
 export type PackageSize = (typeof PACKAGE_SIZES)[number];
+
+export const VEHICLE_TYPES = ['ON_FOOT', 'BIKE', 'MOPED', 'CAR'] as const;
+export type VehicleType = (typeof VEHICLE_TYPES)[number];
+
+export interface CourierProfile {
+  vehicle_type: VehicleType;
+  work_zone: string;
+  shift_start: string;
+  shift_end: string;
+  max_daily_orders: number;
+}
 
 export interface User {
   id: number;
@@ -34,6 +47,7 @@ export interface User {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  courier_profile: CourierProfile | null;
 }
 
 export interface UserShort {
@@ -58,12 +72,18 @@ export interface Order {
   tracking_number: string;
   customer_id: number;
   customer: UserShort | null;
+  courier_id: number | null;
+  courier: UserShort | null;
   sender_name: string;
   sender_phone: string;
   pickup_address: string;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   recipient_name: string;
   recipient_phone: string;
   delivery_address: string;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
   package_description: string;
   package_weight: string;
   package_size: PackageSize;
@@ -81,12 +101,50 @@ export interface OrderListItem {
   tracking_number: string;
   customer_id: number;
   customer: UserShort | null;
+  courier_id: number | null;
+  courier: UserShort | null;
   pickup_address: string;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
   delivery_address: string;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
   delivery_type: DeliveryType;
   desired_delivery_date: string;
   status: AnyOrderStatus;
   created_at: string;
+}
+
+export interface RouteStop {
+  order_id: number;
+  tracking_number: string;
+  stage: 'pickup' | 'delivery';
+  address: string;
+  lat: number;
+  lng: number;
+  status: AnyOrderStatus;
+}
+
+export interface RouteResponse {
+  stops: RouteStop[];
+  total_distance_km: number;
+}
+
+export interface TrackingHistoryItem {
+  status: AnyOrderStatus;
+  status_label: string;
+  created_at: string;
+  comment: string | null;
+}
+
+export interface TrackingResult {
+  tracking_number: string;
+  status: AnyOrderStatus;
+  status_label: string;
+  delivery_type: DeliveryType;
+  desired_delivery_date: string;
+  created_at: string;
+  history: TrackingHistoryItem[];
 }
 
 export interface OrderStatusHistoryEntry {
@@ -123,7 +181,7 @@ export interface OrderCounters {
 
 export interface DashboardSummary {
   role: UserRole;
-  scope: 'all' | 'own' | 'none';
+  scope: 'all' | 'own' | 'assigned' | 'none';
   counters: OrderCounters;
   recent_orders: OrderListItem[];
   total_users: number | null;
@@ -178,6 +236,14 @@ export interface ProfileUpdatePayload {
   last_name?: string;
   phone?: string;
   password?: string;
+}
+
+export interface CourierProfileUpdatePayload {
+  vehicle_type?: VehicleType;
+  work_zone?: string;
+  shift_start?: string;
+  shift_end?: string;
+  max_daily_orders?: number;
 }
 
 export interface OrderPayload {

@@ -37,12 +37,14 @@ class DashboardService:
             )
 
         customer_id = user.id if scope == "own" else None
-        by_status = self.orders.count_by_status(customer_id=customer_id)
+        courier_id = user.id if scope == "assigned" else None
+        by_status = self.orders.count_by_status(customer_id=customer_id, courier_id=courier_id)
 
         created = by_status.get(OrderStatus.CREATED, 0)
         confirmed = by_status.get(OrderStatus.CONFIRMED, 0)
         waiting = by_status.get(OrderStatus.WAITING_FOR_COURIER, 0)
         cancelled = by_status.get(OrderStatus.CANCELLED, 0)
+        active = self.orders.count_active(customer_id=customer_id, courier_id=courier_id)
 
         counters = OrderCounters(
             total=sum(by_status.values()),
@@ -50,10 +52,12 @@ class DashboardService:
             confirmed=confirmed,
             waiting_for_courier=waiting,
             cancelled=cancelled,
-            active=created + confirmed + waiting,
+            active=active,
         )
 
-        recent = self.orders.recent_orders(limit=RECENT_ORDERS_LIMIT, customer_id=customer_id)
+        recent = self.orders.recent_orders(
+            limit=RECENT_ORDERS_LIMIT, customer_id=customer_id, courier_id=courier_id
+        )
 
         summary = DashboardSummary(
             role=user.role,

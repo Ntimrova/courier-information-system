@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy.orm import Session
 
 from app.core.enums import (
+    COURIER_SETTABLE_STATUSES,
     CUSTOMER_EDITABLE_STATUSES,
     DeliveryType,
     OrderStatus,
@@ -25,12 +26,23 @@ from app.models.user import User
 from app.repositories.history_repository import HistoryRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.order import OrderCancel, OrderCreate, OrderStatusChange, OrderUpdate
+from app.schemas.order import (
+    OrderCancel,
+    OrderCreate,
+    OrderStatusChange,
+    OrderUpdate,
+    RouteStop,
+)
 from app.services import status_rules
+from app.services.geo import haversine_km, nearest_neighbor_order
+from app.services.geocoding import geocode_address
 from app.services.tracking import generate_tracking_number
 
 #: Ролі, що бачать усі замовлення.
 ORDER_READ_ALL_ROLES: frozenset[UserRole] = frozenset({UserRole.ADMIN, UserRole.DISPATCHER})
+
+#: Ролі, що можуть призначати кур'єра на замовлення.
+ASSIGN_COURIER_ROLES: frozenset[UserRole] = frozenset({UserRole.ADMIN, UserRole.DISPATCHER})
 
 #: Ролі, що можуть створювати й редагувати замовлення.
 ORDER_WRITE_ROLES: frozenset[UserRole] = frozenset(
@@ -58,12 +70,13 @@ class OrderService:
 
     @staticmethod
     def scope_for(user: User) -> str:
-        """Який обсяг замовлень бачить роль: all, own або none."""
+        """Який обсяг замовлень бачить роль: all, own, assigned або none."""
         if user.role in ORDER_READ_ALL_ROLES:
             return "all"
         if user.role == UserRole.CUSTOMER:
             return "own"
-        # COURIER: у частині 1 доставка ще не реалізована.
+        if user.role == UserRole.COURIER:
+            return "assigned"
         return "none"
 
     @staticmethod
@@ -72,10 +85,8 @@ class OrderService:
             return
         if user.role == UserRole.CUSTOMER and order.customer_id == user.id:
             return
-        if user.role == UserRole.COURIER:
-            raise PermissionDeniedError(
-                "Доступ кур'єра до замовлень з'явиться в наступній частині системи"
-            )
+        if user.role == UserRole.COURIER and order.courier_id == user.id:
+            return
         raise PermissionDeniedError("Ви можете переглядати лише власні замовлення")
 
     @staticmethod
@@ -110,9 +121,14 @@ class OrderService:
         scope = self.scope_for(user)
         if scope == "none":
             return Page(items=[], total=0, page=page.page, page_size=page.page_size)
+        courier_id = None
         if scope == "own":
             # Клієнт завжди бачить лише свої замовлення, хай там що в query.
             customer_id = user.id
+        elif scope == "assigned":
+            # Кур'єр бачить лише призначені йому замовлення.
+            customer_id = None
+            courier_id = user.id
 
         return self.orders.list_orders(
             page=page,
@@ -123,6 +139,7 @@ class OrderService:
             date_from=date_from,
             date_to=date_to,
             customer_id=customer_id,
+            courier_id=courier_id,
         )
 
     def get_order(self, order_id: int, *, user: User) -> Order:
@@ -140,11 +157,23 @@ class OrderService:
     # Запис
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _geocode(address: str) -> tuple[float | None, float | None]:
+        """Геокодує адресу; при вимкненому геокодуванні чи помилці - (None, None)."""
+        from app.core.config import settings
+
+        if not settings.geocoding_enabled:
+            return None, None
+        coords = geocode_address(address)
+        return coords if coords is not None else (None, None)
+
     def create_order(self, payload: OrderCreate, *, user: User) -> Order:
         if user.role not in ORDER_WRITE_ROLES:
             raise PermissionDeniedError("Ця роль не може створювати замовлення")
 
         customer_id = self._resolve_customer_id(payload.customer_id, user)
+        pickup_lat, pickup_lng = self._geocode(payload.pickup_address)
+        delivery_lat, delivery_lng = self._geocode(payload.delivery_address)
 
         order = Order(
             tracking_number=generate_tracking_number(self.session),
@@ -152,9 +181,13 @@ class OrderService:
             sender_name=payload.sender_name,
             sender_phone=payload.sender_phone,
             pickup_address=payload.pickup_address,
+            pickup_lat=pickup_lat,
+            pickup_lng=pickup_lng,
             recipient_name=payload.recipient_name,
             recipient_phone=payload.recipient_phone,
             delivery_address=payload.delivery_address,
+            delivery_lat=delivery_lat,
+            delivery_lng=delivery_lng,
             package_description=payload.package_description,
             package_weight=payload.package_weight,
             package_size=payload.package_size,
@@ -220,6 +253,11 @@ class OrderService:
         if order.pickup_address.strip().casefold() == order.delivery_address.strip().casefold():
             raise ValidationError("Адреса отримання та адреса доставки не повинні збігатися")
 
+        if "pickup_address" in changes:
+            order.pickup_lat, order.pickup_lng = self._geocode(order.pickup_address)
+        if "delivery_address" in changes:
+            order.delivery_lat, order.delivery_lng = self._geocode(order.delivery_address)
+
         self.orders.commit()
         self.session.refresh(order)
         return self.orders.get_by_id(order.id)  # type: ignore[return-value]
@@ -227,15 +265,114 @@ class OrderService:
     def change_status(
         self, order_id: int, payload: OrderStatusChange, *, user: User
     ) -> Order:
-        """Ручна зміна статусу диспетчером або адміністратором."""
+        """Зміна статусу: диспетчер/адмін - будь-який дозволений перехід,
+        кур'єр - лише статуси доставки на власному замовленні."""
         order = self.orders.get_by_id(order_id)
         if order is None:
             raise NotFoundError("Замовлення не знайдено", code="ORDER_NOT_FOUND")
 
-        status_rules.ensure_role_can_change_status(user.role)
+        if payload.status == OrderStatus.COURIER_ASSIGNED:
+            raise BusinessRuleError(
+                "Призначайте кур'єра через окремий ендпоінт /orders/{id}/assign-courier"
+            )
+
+        if user.role == UserRole.COURIER:
+            if order.courier_id != user.id:
+                raise PermissionDeniedError("Це замовлення призначено не вам")
+            if payload.status not in COURIER_SETTABLE_STATUSES:
+                raise PermissionDeniedError(
+                    "Кур'єр може лише просувати доставку: забрано, у дорозі, доставлено "
+                    "або невдала доставка"
+                )
+        else:
+            status_rules.ensure_role_can_change_status(user.role)
+
         status_rules.ensure_transition_allowed(order.status, payload.status)
 
         return self._apply_status(order, payload.status, user=user, comment=payload.comment)
+
+    def assign_courier(self, order_id: int, courier_id: int, *, user: User) -> Order:
+        """Диспетчер/адмін призначає кур'єра на замовлення, що очікує забору."""
+        if user.role not in ASSIGN_COURIER_ROLES:
+            raise PermissionDeniedError("Призначати кур'єра можуть лише диспетчер і адміністратор")
+
+        order = self.orders.get_by_id(order_id)
+        if order is None:
+            raise NotFoundError("Замовлення не знайдено", code="ORDER_NOT_FOUND")
+
+        status_rules.ensure_transition_allowed(order.status, OrderStatus.COURIER_ASSIGNED)
+
+        courier = self.users.get_by_id(courier_id)
+        if courier is None or courier.role != UserRole.COURIER:
+            raise NotFoundError("Кур'єра не знайдено", code="COURIER_NOT_FOUND")
+        if not courier.is_active:
+            raise BusinessRuleError("Обліковий запис кур'єра заблоковано")
+
+        order.courier_id = courier.id
+        return self._apply_status(
+            order,
+            OrderStatus.COURIER_ASSIGNED,
+            user=user,
+            comment=f"Призначено кур'єра: {courier.full_name}",
+        )
+
+    def list_map_orders(self, *, user: User) -> list[Order]:
+        """Активні замовлення з координатами - для карти ADMIN/DISPATCHER."""
+        if user.role not in ORDER_READ_ALL_ROLES:
+            raise PermissionDeniedError("Карта доступна лише ADMIN і DISPATCHER")
+        orders = self.orders.list_active_with_coordinates()
+        return [
+            order
+            for order in orders
+            if order.pickup_lat is not None or order.delivery_lat is not None
+        ]
+
+    def build_route(self, *, user: User) -> tuple[list[RouteStop], float]:
+        """Маршрут кур'єра на сьогодні: найближчий сусід за координатами."""
+        if user.role != UserRole.COURIER:
+            raise PermissionDeniedError("Маршрут доступний лише кур'єру")
+
+        orders = self.orders.list_active_for_courier(user.id)
+
+        points: list[tuple[int, float, float]] = []
+        stage_by_order: dict[int, str] = {}
+        for order in orders:
+            if order.status == OrderStatus.COURIER_ASSIGNED:
+                stage, lat, lng = "pickup", order.pickup_lat, order.pickup_lng
+            else:
+                stage, lat, lng = "delivery", order.delivery_lat, order.delivery_lng
+            if lat is None or lng is None:
+                continue
+            points.append((order.id, lat, lng))
+            stage_by_order[order.id] = stage
+
+        orders_by_id = {order.id: order for order in orders}
+        ordered_ids = nearest_neighbor_order(points)
+        coords_by_id = {point[0]: (point[1], point[2]) for point in points}
+
+        stops: list[RouteStop] = []
+        for order_id_ in ordered_ids:
+            order = orders_by_id[order_id_]
+            stage = stage_by_order[order_id_]
+            lat, lng = coords_by_id[order_id_]
+            address = order.pickup_address if stage == "pickup" else order.delivery_address
+            stops.append(
+                RouteStop(
+                    order_id=order.id,
+                    tracking_number=order.tracking_number,
+                    stage=stage,
+                    address=address,
+                    lat=lat,
+                    lng=lng,
+                    status=order.status,
+                )
+            )
+
+        total_distance = 0.0
+        for first, second in zip(stops, stops[1:], strict=False):
+            total_distance += haversine_km(first.lat, first.lng, second.lat, second.lng)
+
+        return stops, round(total_distance, 2)
 
     def cancel_order(self, order_id: int, payload: OrderCancel, *, user: User) -> Order:
         """Скасування замовлення."""
@@ -270,6 +407,10 @@ class OrderService:
         order.status = new_status
         if new_status == OrderStatus.CANCELLED:
             order.cancelled_at = datetime.now(UTC)
+        if new_status == OrderStatus.WAITING_FOR_COURIER:
+            # Повторна відправка в чергу (наприклад, після невдалої доставки) -
+            # попередній кур'єр більше не прив'язаний до замовлення.
+            order.courier_id = None
 
         self.history.record(
             order_id=order.id,

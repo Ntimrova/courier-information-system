@@ -13,8 +13,10 @@ from app.core.errors import (
 )
 from app.core.pagination import Page, PageParams, SortParams
 from app.core.security import hash_password
+from app.models.courier_profile import CourierProfile
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
+from app.schemas.courier import CourierProfileUpdate
 from app.schemas.user import UserCreate, UserProfileUpdate, UserStatusUpdate, UserUpdate
 
 #: Ролі, яким дозволено переглядати список усіх користувачів.
@@ -118,6 +120,25 @@ class UserService:
                 setattr(user, field, data[field])
         if data.get("password"):
             user.password_hash = hash_password(str(data["password"]))
+        self.users.commit()
+        self.session.refresh(user)
+        return user
+
+    def update_courier_profile(self, user: User, payload: CourierProfileUpdate) -> User:
+        """Кур'єр редагує власний профіль (транспорт, зона, графік, ліміт)."""
+        if user.role != UserRole.COURIER:
+            raise PermissionDeniedError("Профіль кур'єра доступний лише ролі COURIER")
+
+        profile = user.courier_profile
+        if profile is None:
+            profile = CourierProfile(user_id=user.id)
+            self.session.add(profile)
+
+        data = payload.model_dump(exclude_unset=True)
+        for field in ("vehicle_type", "work_zone", "shift_start", "shift_end", "max_daily_orders"):
+            if field in data and data[field] is not None:
+                setattr(profile, field, data[field])
+
         self.users.commit()
         self.session.refresh(user)
         return user

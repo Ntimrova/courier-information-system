@@ -7,7 +7,7 @@ from datetime import date
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.enums import ACTIVE_STATUSES, DeliveryType, OrderStatus
+from app.core.enums import ACTIVE_STATUSES, COURIER_ACTIVE_STATUSES, DeliveryType, OrderStatus
 from app.core.pagination import Page, PageParams, SortParams
 from app.models.order import Order
 from app.models.user import User
@@ -56,6 +56,7 @@ class OrderRepository:
         date_from: date | None,
         date_to: date | None,
         customer_id: int | None,
+        courier_id: int | None = None,
     ) -> Select:
         if search:
             pattern = f"%{search.strip().lower()}%"
@@ -81,6 +82,8 @@ class OrderRepository:
             stmt = stmt.where(Order.desired_delivery_date <= date_to)
         if customer_id is not None:
             stmt = stmt.where(Order.customer_id == customer_id)
+        if courier_id is not None:
+            stmt = stmt.where(Order.courier_id == courier_id)
         return stmt
 
     def list_orders(
@@ -94,6 +97,7 @@ class OrderRepository:
         date_from: date | None = None,
         date_to: date | None = None,
         customer_id: int | None = None,
+        courier_id: int | None = None,
     ) -> Page[Order]:
         """Сторінка замовлень із пошуком, фільтрами й сортуванням."""
         filters = {
@@ -103,6 +107,7 @@ class OrderRepository:
             "date_from": date_from,
             "date_to": date_to,
             "customer_id": customer_id,
+            "courier_id": courier_id,
         }
         count_stmt = self._apply_filters(
             select(func.count(func.distinct(Order.id))).select_from(Order), **filters
@@ -122,23 +127,33 @@ class OrderRepository:
         items = list(self.session.execute(stmt).unique().scalars().all())
         return Page(items=items, total=total, page=page.page, page_size=page.page_size)
 
-    def recent_orders(self, *, limit: int = 5, customer_id: int | None = None) -> list[Order]:
+    def recent_orders(
+        self, *, limit: int = 5, customer_id: int | None = None, courier_id: int | None = None
+    ) -> list[Order]:
         """Останні створені замовлення."""
         stmt = select(Order).options(joinedload(Order.customer))
         if customer_id is not None:
             stmt = stmt.where(Order.customer_id == customer_id)
+        if courier_id is not None:
+            stmt = stmt.where(Order.courier_id == courier_id)
         stmt = stmt.order_by(Order.created_at.desc(), Order.id.desc()).limit(limit)
         return list(self.session.execute(stmt).unique().scalars().all())
 
-    def count_by_status(self, *, customer_id: int | None = None) -> dict[OrderStatus, int]:
+    def count_by_status(
+        self, *, customer_id: int | None = None, courier_id: int | None = None
+    ) -> dict[OrderStatus, int]:
         """Кількість замовлень у розрізі статусів - один запит замість п'яти."""
         stmt = select(Order.status, func.count()).group_by(Order.status)
         if customer_id is not None:
             stmt = stmt.where(Order.customer_id == customer_id)
+        if courier_id is not None:
+            stmt = stmt.where(Order.courier_id == courier_id)
         rows = self.session.execute(stmt).all()
         return {OrderStatus(row[0]): int(row[1]) for row in rows}
 
-    def count_active(self, *, customer_id: int | None = None) -> int:
+    def count_active(
+        self, *, customer_id: int | None = None, courier_id: int | None = None
+    ) -> int:
         stmt = (
             select(func.count())
             .select_from(Order)
@@ -146,7 +161,28 @@ class OrderRepository:
         )
         if customer_id is not None:
             stmt = stmt.where(Order.customer_id == customer_id)
+        if courier_id is not None:
+            stmt = stmt.where(Order.courier_id == courier_id)
         return int(self.session.execute(stmt).scalar_one())
+
+    def list_active_for_courier(self, courier_id: int) -> list[Order]:
+        """Замовлення кур'єра, що ще потребують дій (для карти й маршруту)."""
+        stmt = (
+            select(Order)
+            .where(Order.courier_id == courier_id)
+            .where(Order.status.in_(list(COURIER_ACTIVE_STATUSES)))
+            .order_by(Order.created_at.asc())
+        )
+        return list(self.session.execute(stmt).unique().scalars().all())
+
+    def list_active_with_coordinates(self) -> list[Order]:
+        """Усі активні замовлення з відомими координатами - для карти диспетчера."""
+        stmt = (
+            select(Order)
+            .options(joinedload(Order.customer), joinedload(Order.courier))
+            .where(Order.status.in_(list(ACTIVE_STATUSES)))
+        )
+        return list(self.session.execute(stmt).unique().scalars().all())
 
     # --- Запис ---
 

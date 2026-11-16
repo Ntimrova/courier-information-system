@@ -13,15 +13,38 @@ export const ROLES_MANAGING_USERS: UserRole[] = ['ADMIN'];
 export const ROLES_VIEWING_USERS: UserRole[] = ['ADMIN'];
 export const ROLES_CREATING_ORDERS: UserRole[] = ['ADMIN', 'DISPATCHER', 'CUSTOMER'];
 export const ROLES_CHANGING_STATUS: UserRole[] = ['ADMIN', 'DISPATCHER'];
+export const ROLES_ASSIGNING_COURIER: UserRole[] = ['ADMIN', 'DISPATCHER'];
+export const ROLES_SEEING_MAP: UserRole[] = ['ADMIN', 'DISPATCHER'];
 
-/** Статуси, у яких замовлення ще можна редагувати чи скасувати. */
+/** Статуси, у яких клієнт ще може редагувати своє замовлення. */
 const EDITABLE_STATUSES: AnyOrderStatus[] = ['CREATED', 'CONFIRMED', 'WAITING_FOR_COURIER'];
 
-/** Дозволені переходи статусів першої частини. */
+/** Статуси, у яких замовлення ще можна скасувати (до фізичного забору кур'єром). */
+const CANCELLABLE_STATUSES: AnyOrderStatus[] = [
+  'CREATED',
+  'CONFIRMED',
+  'WAITING_FOR_COURIER',
+  'COURIER_ASSIGNED',
+];
+
+/** Статуси доставки, якими керує сам кур'єр. */
+export const COURIER_SETTABLE_STATUSES: OrderStatus[] = [
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'DELIVERY_FAILED',
+];
+
+/** Дозволені переходи статусів (дзеркало status_rules.py на backend). */
 export const ALLOWED_TRANSITIONS: Record<string, OrderStatus[]> = {
   CREATED: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['WAITING_FOR_COURIER', 'CANCELLED'],
   WAITING_FOR_COURIER: ['CANCELLED'],
+  COURIER_ASSIGNED: ['PICKED_UP', 'CANCELLED'],
+  PICKED_UP: ['IN_TRANSIT', 'DELIVERY_FAILED'],
+  IN_TRANSIT: ['DELIVERED', 'DELIVERY_FAILED'],
+  DELIVERY_FAILED: ['WAITING_FOR_COURIER'],
+  DELIVERED: [],
   CANCELLED: [],
 };
 
@@ -41,8 +64,28 @@ export function canCreateOrders(role: UserRole): boolean {
   return ROLES_CREATING_ORDERS.includes(role);
 }
 
-export function canChangeOrderStatus(role: UserRole): boolean {
-  return ROLES_CHANGING_STATUS.includes(role);
+export function canSeeMap(role: UserRole): boolean {
+  return ROLES_SEEING_MAP.includes(role);
+}
+
+export function canAssignCourier(role: UserRole, orderStatus: AnyOrderStatus): boolean {
+  return ROLES_ASSIGNING_COURIER.includes(role) && orderStatus === 'WAITING_FOR_COURIER';
+}
+
+/**
+ * Чи може роль змінювати статус цього конкретного замовлення.
+ * Кур'єр - лише якщо замовлення призначене саме йому.
+ */
+export function canChangeOrderStatus(
+  role: UserRole,
+  order?: { courier_id: number | null },
+  userId?: number,
+): boolean {
+  if (ROLES_CHANGING_STATUS.includes(role)) return true;
+  if (role === 'COURIER' && order && userId != null) {
+    return order.courier_id === userId;
+  }
+  return false;
 }
 
 /** Диспетчер і адміністратор мусять указати клієнта у формі замовлення. */
@@ -68,10 +111,17 @@ export function canCancelOrder(
   orderStatus: AnyOrderStatus,
   isOwnOrder: boolean,
 ): boolean {
-  if (!EDITABLE_STATUSES.includes(orderStatus)) return false;
-  return canEditOrder(role, orderStatus, isOwnOrder);
+  if (!CANCELLABLE_STATUSES.includes(orderStatus)) return false;
+  if (role === 'ADMIN' || role === 'DISPATCHER') return true;
+  if (role === 'CUSTOMER') return isOwnOrder && EDITABLE_STATUSES.includes(orderStatus);
+  return false;
 }
 
 export function nextStatuses(current: AnyOrderStatus): OrderStatus[] {
   return ALLOWED_TRANSITIONS[current] ?? [];
+}
+
+/** Статуси, які кур'єру можна обрати на власному замовленні зараз. */
+export function courierNextStatuses(current: AnyOrderStatus): OrderStatus[] {
+  return nextStatuses(current).filter((status) => COURIER_SETTABLE_STATUSES.includes(status));
 }

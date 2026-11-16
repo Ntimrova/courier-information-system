@@ -4,9 +4,11 @@ import AddIcon from '@mui/icons-material/Add';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import LogoutIcon from '@mui/icons-material/Logout';
+import MapIcon from '@mui/icons-material/Map';
 import MenuIcon from '@mui/icons-material/Menu';
 import PersonIcon from '@mui/icons-material/Person';
 import PeopleIcon from '@mui/icons-material/People';
+import RouteIcon from '@mui/icons-material/AltRoute';
 import {
   AppBar,
   Avatar,
@@ -30,7 +32,7 @@ import { useState, type ReactElement } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/auth/useAuth';
-import { canCreateOrders, canViewUsers } from '@/auth/permissions';
+import { canCreateOrders, canSeeMap, canViewUsers } from '@/auth/permissions';
 import { ROLE_LABELS, t } from '@/i18n/uk';
 
 const DRAWER_WIDTH = 248;
@@ -56,15 +58,27 @@ export function AppLayout() {
     { to: '/dashboard', label: t.navDashboard, icon: <DashboardIcon />, visible: true },
     {
       to: '/orders',
-      label: t.navOrders,
+      label: user.role === 'COURIER' ? t.navMyDeliveries : t.navOrders,
       icon: <LocalShippingIcon />,
-      visible: user.role !== 'COURIER',
+      visible: true,
     },
     {
       to: '/orders/new',
       label: t.navNewOrder,
       icon: <AddIcon />,
       visible: canCreateOrders(user.role),
+    },
+    {
+      to: '/route',
+      label: t.navRoute,
+      icon: <RouteIcon />,
+      visible: user.role === 'COURIER',
+    },
+    {
+      to: '/map',
+      label: t.navMap,
+      icon: <MapIcon />,
+      visible: canSeeMap(user.role),
     },
     {
       to: '/users',
@@ -89,14 +103,32 @@ export function AppLayout() {
 
   const drawerContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Toolbar sx={{ px: 2.5 }}>
+      <Toolbar
+        sx={{
+          px: 2.5,
+          backgroundImage: 'linear-gradient(135deg, #124874 0%, #1B5E9B 100%)',
+          color: 'common.white',
+        }}
+      >
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <LocalShippingIcon color="primary" />
+          <Box
+            sx={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              bgcolor: 'rgba(255,255,255,0.16)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <LocalShippingIcon sx={{ color: 'common.white', fontSize: 20 }} />
+          </Box>
           <Box>
             <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
               {t.appName}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ opacity: 0.85 }}>
               {t.appSubtitle}
             </Typography>
           </Box>

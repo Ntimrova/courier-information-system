@@ -12,6 +12,7 @@ from app.core.pagination import MAX_PAGE_SIZE, PageParams, SortParams
 from app.models.user import User
 from app.repositories.user_repository import USER_SORT_FIELDS
 from app.schemas.common import ErrorResponse, PageMeta, PaginatedResponse
+from app.schemas.courier import CourierProfileUpdate
 from app.schemas.user import (
     UserCreate,
     UserProfileUpdate,
@@ -97,6 +98,43 @@ def update_own_profile(
     payload: UserProfileUpdate, session: DbSession, current_user: CurrentUser
 ) -> UserRead:
     return UserRead.model_validate(UserService(session).update_profile(current_user, payload))
+
+
+@router.patch(
+    "/me/courier-profile",
+    response_model=UserRead,
+    summary="Оновити профіль кур'єра",
+    description="Доступно лише ролі COURIER: транспорт, зона роботи, графік, денний ліміт.",
+    responses={403: {"model": ErrorResponse}},
+)
+def update_own_courier_profile(
+    payload: CourierProfileUpdate, session: DbSession, current_user: CurrentUser
+) -> UserRead:
+    return UserRead.model_validate(
+        UserService(session).update_courier_profile(current_user, payload)
+    )
+
+
+@router.get(
+    "/couriers",
+    response_model=list[UserShort],
+    summary="Активні кур'єри для призначення на замовлення",
+    description="Доступно ролям ADMIN, DISPATCHER.",
+    responses={403: {"model": ErrorResponse}},
+)
+def list_courier_options(
+    session: DbSession,
+    _: StaffOnly,
+    search: Annotated[str | None, Query(max_length=120)] = None,
+) -> list[UserShort]:
+    result = UserService(session).list_users(
+        page=PageParams(page=1, page_size=MAX_PAGE_SIZE),
+        sort=SortParams(sort_by="last_name", sort_order="asc"),
+        search=search,
+        role=UserRole.COURIER,
+        is_active=True,
+    )
+    return [UserShort.model_validate(user) for user in result.items]
 
 
 @router.get(

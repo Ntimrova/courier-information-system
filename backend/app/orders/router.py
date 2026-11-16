@@ -13,6 +13,7 @@ from app.core.pagination import SortParams
 from app.repositories.order_repository import ORDER_SORT_FIELDS
 from app.schemas.common import ErrorResponse, PageMeta, PaginatedResponse
 from app.schemas.order import (
+    OrderAssignCourier,
     OrderCancel,
     OrderCreate,
     OrderListItem,
@@ -20,6 +21,7 @@ from app.schemas.order import (
     OrderStatusChange,
     OrderStatusHistoryRead,
     OrderUpdate,
+    RouteResponse,
 )
 from app.services.order_service import OrderService
 
@@ -97,6 +99,31 @@ def create_order(payload: OrderCreate, session: DbSession, current_user: Current
 
 
 @router.get(
+    "/map",
+    response_model=list[OrderListItem],
+    summary="Активні замовлення з координатами",
+    description="Доступно ролям ADMIN, DISPATCHER - дані для карти диспетчера.",
+    responses={403: {"model": ErrorResponse}},
+)
+def get_map_orders(session: DbSession, current_user: CurrentUser) -> list[OrderListItem]:
+    orders = OrderService(session).list_map_orders(user=current_user)
+    return [OrderListItem.model_validate(order) for order in orders]
+
+
+@router.get(
+    "/route",
+    response_model=RouteResponse,
+    summary="Маршрут кур'єра на сьогодні",
+    description="Доступно ролі COURIER. Будує порядок зупинок за найближчим сусідом "
+    "серед призначених кур'єру активних замовлень із відомими координатами.",
+    responses={403: {"model": ErrorResponse}},
+)
+def get_route(session: DbSession, current_user: CurrentUser) -> RouteResponse:
+    stops, total_distance_km = OrderService(session).build_route(user=current_user)
+    return RouteResponse(stops=stops, total_distance_km=total_distance_km)
+
+
+@router.get(
     "/{order_id}",
     response_model=OrderRead,
     summary="Замовлення за id",
@@ -152,6 +179,29 @@ def change_order_status(
 ) -> OrderRead:
     return OrderRead.model_validate(
         OrderService(session).change_status(order_id, payload, user=current_user)
+    )
+
+
+@router.post(
+    "/{order_id}/assign-courier",
+    response_model=OrderRead,
+    summary="Призначити кур'єра",
+    description="Доступно ролям ADMIN і DISPATCHER. Замовлення має бути в статусі "
+    "WAITING_FOR_COURIER.",
+    responses={
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def assign_courier(
+    payload: OrderAssignCourier,
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> OrderRead:
+    return OrderRead.model_validate(
+        OrderService(session).assign_courier(order_id, payload.courier_id, user=current_user)
     )
 
 

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
 
 from app.core.enums import UserRole
 from app.schemas.common import Phone, TrimmedStr
+from app.schemas.courier import CourierProfileRead
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -78,6 +79,7 @@ class UserRead(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    courier_profile: CourierProfileRead | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property

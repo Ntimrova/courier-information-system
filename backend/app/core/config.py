@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     seed_admin_email: str = Field(default="admin@courier.ua")
     seed_default_password: str = Field(default="Password123!")
 
+    # --- Геокодування адрес (частина 2) ---
+    geocoding_enabled: bool = Field(
+        default=True,
+        description="Вимикається в тестах, щоб не ходити в мережу на кожне замовлення",
+    )
+
     @field_validator("database_url")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:

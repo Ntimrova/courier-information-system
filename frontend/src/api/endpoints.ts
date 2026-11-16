@@ -2,6 +2,7 @@
 
 import { API_V1, apiClient } from '@/api/client';
 import type {
+  CourierProfileUpdatePayload,
   DashboardSummary,
   LoginPayload,
   Order,
@@ -13,7 +14,9 @@ import type {
   PaginatedResponse,
   ProfileUpdatePayload,
   RegisterPayload,
+  RouteResponse,
   TokenResponse,
+  TrackingResult,
   User,
   UserCreatePayload,
   UserListQuery,
@@ -86,6 +89,14 @@ export const usersApi = {
     const { data } = await apiClient.get<UserShort[]>(`${API_V1}/users/customers`);
     return data;
   },
+  async courierOptions(): Promise<UserShort[]> {
+    const { data } = await apiClient.get<UserShort[]>(`${API_V1}/users/couriers`);
+    return data;
+  },
+  async updateCourierProfile(payload: CourierProfileUpdatePayload): Promise<User> {
+    const { data } = await apiClient.patch<User>(`${API_V1}/users/me/courier-profile`, payload);
+    return data;
+  },
 };
 
 // --- Замовлення ---
@@ -125,6 +136,31 @@ export const ordersApi = {
   async history(orderId: number): Promise<OrderStatusHistoryEntry[]> {
     const { data } = await apiClient.get<OrderStatusHistoryEntry[]>(
       `${API_V1}/orders/${orderId}/history`,
+    );
+    return data;
+  },
+  async assignCourier(orderId: number, courierId: number): Promise<Order> {
+    const { data } = await apiClient.post<Order>(`${API_V1}/orders/${orderId}/assign-courier`, {
+      courier_id: courierId,
+    });
+    return data;
+  },
+  async route(): Promise<RouteResponse> {
+    const { data } = await apiClient.get<RouteResponse>(`${API_V1}/orders/route`);
+    return data;
+  },
+  async map(): Promise<OrderListItem[]> {
+    const { data } = await apiClient.get<OrderListItem[]>(`${API_V1}/orders/map`);
+    return data;
+  },
+};
+
+// --- Публічне відстеження ---
+
+export const trackingApi = {
+  async track(trackingNumber: string): Promise<TrackingResult> {
+    const { data } = await apiClient.get<TrackingResult>(
+      `${API_V1}/tracking/${encodeURIComponent(trackingNumber.trim())}`,
     );
     return data;
   },

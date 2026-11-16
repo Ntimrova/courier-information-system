@@ -1,6 +1,6 @@
 /** Усі підписи інтерфейсу в одному місці - українською. */
 
-import type { AnyOrderStatus, DeliveryType, PackageSize, UserRole } from '@/types/api';
+import type { AnyOrderStatus, DeliveryType, PackageSize, UserRole, VehicleType } from '@/types/api';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: 'Адміністратор',
@@ -32,6 +32,13 @@ export const PACKAGE_SIZE_LABELS: Record<PackageSize, string> = {
   LARGE: 'Великий',
 };
 
+export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
+  ON_FOOT: 'Пішки',
+  BIKE: 'Велосипед',
+  MOPED: 'Мопед',
+  CAR: 'Автомобіль',
+};
+
 export const t = {
   appName: "Кур'єрська служба",
   appSubtitle: 'Інформаційна система',
@@ -39,10 +46,14 @@ export const t = {
   // Навігація
   navDashboard: 'Головна',
   navOrders: 'Замовлення',
+  navMyDeliveries: 'Мої доставки',
   navUsers: 'Користувачі',
   navProfile: 'Профіль',
   navLogout: 'Вийти',
   navNewOrder: 'Нове замовлення',
+  navRoute: 'Маршрут на сьогодні',
+  navMap: 'Карта доставок',
+  navTracking: 'Відстежити посилку',
   openMenu: 'Відкрити меню',
 
   // Загальні дії
@@ -104,8 +115,6 @@ export const t = {
   statUsers: 'Користувачів',
   statActiveUsers: 'Активних користувачів',
   recentOrders: 'Останні замовлення',
-  courierComingSoon:
-    "Функціонал кур'єра з'явиться в другій частині системи. Зараз доступний лише вхід і профіль.",
 
   // Користувачі
   usersTitle: 'Користувачі',
@@ -197,6 +206,55 @@ export const t = {
   profileSubtitle: 'Особисті дані й пароль',
   profileUpdated: 'Профіль оновлено',
   profileEmailHint: 'Email змінює лише адміністратор',
+
+  // Профіль кур'єра
+  courierProfileTitle: "Профіль кур'єра",
+  courierProfileUpdated: "Профіль кур'єра оновлено",
+  fieldVehicleType: 'Транспорт',
+  fieldWorkZone: 'Зона роботи',
+  fieldShiftStart: 'Початок зміни',
+  fieldShiftEnd: 'Кінець зміни',
+  fieldMaxDailyOrders: 'Максимум замовлень на день',
+
+  // Призначення кур'єра
+  actionAssignCourier: "Призначити кур'єра",
+  assignCourierTitle: "Призначити кур'єра",
+  assignCourierLabel: "Кур'єр",
+  courierAssigned: "Кур'єра призначено",
+  noCouriersAvailable: "Немає активних кур'єрів",
+  fieldCourier: "Кур'єр",
+  colCourier: "Кур'єр",
+  notAssigned: 'Не призначено',
+
+  // Статуси доставки (дії кур'єра)
+  actionMarkPickedUp: 'Забрано',
+  actionMarkInTransit: 'У дорозі',
+  actionMarkDelivered: 'Доставлено',
+  actionMarkFailed: 'Невдала доставка',
+  deliveryFailureReason: 'Причина невдалої доставки',
+
+  // Маршрут кур'єра
+  routeTitle: 'Маршрут на сьогодні',
+  routeSubtitle: "Порядок зупинок за найближчим сусідом, зупинка - заберіть відправлення, доставка - привезіть одержувачу",
+  routeEmpty: 'На сьогодні немає активних доставок',
+  routeTotalDistance: 'Орієнтовна довжина маршруту',
+  routeStagePickup: 'Забрати відправлення',
+  routeStageDelivery: 'Доставити одержувачу',
+  routeNoCoordinates:
+    'Частина адрес не має визначених координат і не показана на карті',
+
+  // Карта доставок
+  mapTitle: 'Карта доставок',
+  mapSubtitle: 'Активні замовлення з відомими координатами',
+  mapEmpty: 'Немає активних замовлень із координатами',
+
+  // Публічне відстеження
+  trackingTitle: 'Відстежити посилку',
+  trackingSubtitle: 'Введіть номер відстеження - вхід у систему не потрібен',
+  trackingPlaceholder: 'Наприклад, LDC-2026-000001',
+  trackingButton: 'Відстежити',
+  trackingNotFound: 'Замовлення з таким номером не знайдено. Перевірте правильність номера',
+  trackingBackToSite: 'Увійти в систему',
 
   // Сторінки помилок
   forbiddenTitle: 'Доступ заборонено',

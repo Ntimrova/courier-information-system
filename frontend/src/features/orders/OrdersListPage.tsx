@@ -97,7 +97,13 @@ export function OrdersListPage() {
   return (
     <Box>
       <PageHeader
-        title={showsAllOrders ? t.ordersTitle : t.myOrdersTitle}
+        title={
+          showsAllOrders
+            ? t.ordersTitle
+            : user?.role === 'COURIER'
+              ? t.navMyDeliveries
+              : t.myOrdersTitle
+        }
         action={
           user && canCreateOrders(user.role) ? (
             <Button
@@ -208,6 +214,7 @@ export function OrdersListPage() {
                     </TableSortLabel>
                   </TableCell>
                   {showsAllOrders ? <TableCell>{t.colCustomer}</TableCell> : null}
+                  {showsAllOrders ? <TableCell>{t.colCourier}</TableCell> : null}
                   <TableCell>{t.colPickupAddress}</TableCell>
                   <TableCell>{t.colDeliveryAddress}</TableCell>
                   <TableCell>{t.colDeliveryType}</TableCell>
@@ -247,6 +254,9 @@ export function OrdersListPage() {
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{order.tracking_number}</TableCell>
                     {showsAllOrders ? (
                       <TableCell>{order.customer?.full_name ?? `#${order.customer_id}`}</TableCell>
+                    ) : null}
+                    {showsAllOrders ? (
+                      <TableCell>{order.courier?.full_name ?? t.notAssigned}</TableCell>
                     ) : null}
                     <TableCell>{truncate(order.pickup_address, 32)}</TableCell>
                     <TableCell>{truncate(order.delivery_address, 32)}</TableCell>

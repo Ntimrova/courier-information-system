@@ -76,14 +76,14 @@ def test_dashboard_recent_orders_limited_to_five(client: TestClient, customer) -
     assert len(body["recent_orders"]) == 5
 
 
-def test_dashboard_for_courier_is_empty_in_part_one(
+def test_dashboard_for_courier_counts_only_assigned_orders(
     client: TestClient, courier, customer
 ) -> None:
     _create_order(client, customer.email)
     body = client.get(
         "/api/v1/dashboard/summary", headers=auth_headers(client, courier.email)
     ).json()
-    assert body["scope"] == "none"
+    assert body["scope"] == "assigned"
     assert body["counters"]["total"] == 0
     assert body["recent_orders"] == []
 

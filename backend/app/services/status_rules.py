@@ -9,20 +9,33 @@
 
 from __future__ import annotations
 
-from app.core.enums import ACTIVE_STATUSES, OrderStatus, UserRole
+from app.core.enums import CANCELLABLE_STATUSES, OrderStatus, UserRole
 from app.core.errors import InvalidStatusTransitionError, PermissionDeniedError
 
-#: Дозволені переходи першої частини.
+#: Дозволені переходи. WAITING_FOR_COURIER -> COURIER_ASSIGNED дозволений тут
+#: (щоб order_service.assign_courier міг пройти перевірку), але генеральний
+#: ендпоінт ручної зміни статусу навмисно відмовляє в цій конкретній цілі -
+#: призначати кур'єра можна лише через /assign-courier, разом із courier_id.
 ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
     OrderStatus.CREATED: frozenset({OrderStatus.CONFIRMED, OrderStatus.CANCELLED}),
     OrderStatus.CONFIRMED: frozenset(
         {OrderStatus.WAITING_FOR_COURIER, OrderStatus.CANCELLED}
     ),
-    OrderStatus.WAITING_FOR_COURIER: frozenset({OrderStatus.CANCELLED}),
+    OrderStatus.WAITING_FOR_COURIER: frozenset(
+        {OrderStatus.COURIER_ASSIGNED, OrderStatus.CANCELLED}
+    ),
+    OrderStatus.COURIER_ASSIGNED: frozenset(
+        {OrderStatus.PICKED_UP, OrderStatus.CANCELLED}
+    ),
+    OrderStatus.PICKED_UP: frozenset({OrderStatus.IN_TRANSIT, OrderStatus.DELIVERY_FAILED}),
+    OrderStatus.IN_TRANSIT: frozenset({OrderStatus.DELIVERED, OrderStatus.DELIVERY_FAILED}),
+    OrderStatus.DELIVERY_FAILED: frozenset({OrderStatus.WAITING_FOR_COURIER}),
+    OrderStatus.DELIVERED: frozenset(),
     OrderStatus.CANCELLED: frozenset(),
 }
 
-#: Хто має право змінювати статус вручну.
+#: Хто має право змінювати статус вручну (диспетчер/адміністратор - будь-який дозволений
+#: перехід; кур'єр - лише свої статуси на власному замовленні, див. order_service).
 STATUS_CHANGE_ROLES: frozenset[UserRole] = frozenset({UserRole.ADMIN, UserRole.DISPATCHER})
 
 #: Хто має право скасовувати замовлення (клієнт - лише своє).
@@ -84,5 +97,5 @@ def ensure_role_can_change_status(role: UserRole) -> None:
 
 
 def is_cancellable(status: OrderStatus) -> bool:
-    """Замовлення можна скасувати, доки воно активне."""
-    return status in ACTIVE_STATUSES
+    """Замовлення можна скасувати, доки його фізично не забрав кур'єр."""
+    return status in CANCELLABLE_STATUSES
