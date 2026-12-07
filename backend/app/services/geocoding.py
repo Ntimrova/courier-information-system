@@ -69,7 +69,12 @@ def geocode_address(address: str, *, country: str = "ua") -> tuple[float, float]
     try:
         response = httpx.get(
             NOMINATIM_URL,
-            params={"q": normalize_address(address), "format": "json", "limit": 1, "countrycodes": country},
+            params={
+                "q": normalize_address(address),
+                "format": "json",
+                "limit": 1,
+                "countrycodes": country,
+            },
             headers={"User-Agent": USER_AGENT},
             timeout=REQUEST_TIMEOUT_S,
         )
