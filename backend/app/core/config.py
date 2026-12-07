@@ -56,6 +56,24 @@ class Settings(BaseSettings):
         description="Вимикається в тестах, щоб не ходити в мережу на кожне замовлення",
     )
 
+    # --- Маршрутизація по дорогах (частина 3) ---
+    routing_enabled: bool = Field(
+        default=True,
+        description="Реальна маршрутизація через OSRM; у тестах вимикається",
+    )
+    osrm_url: str = Field(
+        default="https://router.project-osrm.org",
+        description="Базова адреса OSRM-сервера (власного або публічного демо)",
+    )
+
+    # --- Сповіщення (частина 3) ---
+    smtp_host: str = Field(default="", description="Порожньо - email лише записується в журнал")
+    smtp_port: int = Field(default=587)
+    smtp_user: str = Field(default="")
+    smtp_password: str = Field(default="")
+    smtp_from: str = Field(default="noreply@courier.ua")
+    smtp_use_tls: bool = Field(default=True)
+
     @field_validator("database_url")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:

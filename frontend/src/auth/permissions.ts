@@ -121,7 +121,39 @@ export function nextStatuses(current: AnyOrderStatus): OrderStatus[] {
   return ALLOWED_TRANSITIONS[current] ?? [];
 }
 
-/** Статуси, які кур'єру можна обрати на власному замовленні зараз. */
+/**
+ * Статуси, які кур'єру можна обрати на власному замовленні зараз.
+ * «Доставлено» сюди не входить: його кур'єр ставить лише через підтвердження
+ * підписом або фото (див. canDeliverWithProof).
+ */
 export function courierNextStatuses(current: AnyOrderStatus): OrderStatus[] {
-  return nextStatuses(current).filter((status) => COURIER_SETTABLE_STATUSES.includes(status));
+  return nextStatuses(current).filter(
+    (status) => COURIER_SETTABLE_STATUSES.includes(status) && status !== 'DELIVERED',
+  );
+}
+
+/** Чи показувати кнопку «Підтвердити доставку» (підпис/фото). */
+export function canDeliverWithProof(
+  role: UserRole,
+  order: { status: AnyOrderStatus; courier_id: number | null },
+  userId?: number,
+): boolean {
+  if (order.status !== 'IN_TRANSIT') return false;
+  if (role === 'COURIER') return order.courier_id === userId;
+  return ROLES_CHANGING_STATUS.includes(role);
+}
+
+export const ROLES_SEEING_ANALYTICS: UserRole[] = ['ADMIN', 'DISPATCHER'];
+export const ROLES_SEEING_TARIFFS: UserRole[] = ['ADMIN', 'DISPATCHER'];
+export const ROLES_SEEING_INVOICES: UserRole[] = ['ADMIN', 'DISPATCHER', 'CUSTOMER'];
+
+/** Чи може користувач оплатити рахунок цього замовлення. */
+export function canPayOrder(
+  role: UserRole,
+  order: { status: AnyOrderStatus; invoice: { status: string } | null; customer_id: number },
+  userId?: number,
+): boolean {
+  if (order.status === 'CANCELLED' || order.invoice?.status !== 'ISSUED') return false;
+  if (role === 'ADMIN' || role === 'DISPATCHER') return true;
+  return role === 'CUSTOMER' && order.customer_id === userId;
 }

@@ -49,19 +49,44 @@ export function DeliveryIllustration({ className }: { className?: string }) {
         <circle cx="18" cy="72" r="7" fill="#F1EFE8" />
         <circle cx="100" cy="72" r="16" fill="#2C2C2A" />
         <circle cx="100" cy="72" r="7" fill="#F1EFE8" />
-        <path d="M18 72 L48 40 L88 40 L100 72" stroke="#1B5E9B" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M18 72 L48 40 L88 40 L100 72"
+          stroke="#1B5E9B"
+          strokeWidth="6"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
         <rect x="40" y="14" width="34" height="30" rx="6" fill="#E07A2F" />
         <rect x="46" y="20" width="22" height="18" rx="3" fill="white" opacity="0.5" />
         <circle cx="70" cy="34" r="14" fill="#F4C0B0" />
-        <path d="M58 26 Q70 14 84 24" stroke="#2C2C2A" strokeWidth="6" fill="none" strokeLinecap="round" />
+        <path
+          d="M58 26 Q70 14 84 24"
+          stroke="#2C2C2A"
+          strokeWidth="6"
+          fill="none"
+          strokeLinecap="round"
+        />
         <rect x="64" y="40" width="20" height="26" rx="6" fill="#1B5E9B" />
         <path d="M48 40 L30 24" stroke="#1B5E9B" strokeWidth="6" strokeLinecap="round" />
         <circle cx="26" cy="20" r="5" fill="#E07A2F" />
       </g>
 
       {/* Швидкісні лінії */}
-      <path d="M120 200 H150" stroke="#E07A2F" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
-      <path d="M110 214 H146" stroke="#E07A2F" strokeWidth="4" strokeLinecap="round" opacity="0.4" />
+      <path
+        d="M120 200 H150"
+        stroke="#E07A2F"
+        strokeWidth="4"
+        strokeLinecap="round"
+        opacity="0.6"
+      />
+      <path
+        d="M110 214 H146"
+        stroke="#E07A2F"
+        strokeWidth="4"
+        strokeLinecap="round"
+        opacity="0.4"
+      />
     </svg>
   );
 }

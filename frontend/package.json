@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Frontend інформаційної системи локальної кур'єрської компанії (частина 1)",
+  "description": "Frontend інформаційної системи локальної кур'єрської компанії (частини 1-3)",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc -b && vite build",
@@ -28,6 +28,7 @@
     "react-hook-form": "^7.53.0",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.0.0",
+    "recharts": "^3.11.3",
     "zod": "^3.23.0"
   },
   "devDependencies": {

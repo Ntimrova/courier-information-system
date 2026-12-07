@@ -206,7 +206,12 @@ function CourierProfileSection() {
               name="vehicle_type"
               control={control}
               render={({ field }) => (
-                <TextField select label={t.fieldVehicleType} value={field.value} onChange={field.onChange}>
+                <TextField
+                  select
+                  label={t.fieldVehicleType}
+                  value={field.value}
+                  onChange={field.onChange}
+                >
                   {VEHICLE_TYPES.map((value) => (
                     <MenuItem key={value} value={value}>
                       {VEHICLE_TYPE_LABELS[value]}

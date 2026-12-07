@@ -26,6 +26,8 @@ from app.core.enums import DeliveryType, OrderStatus, PackageSize
 from app.database.base import Base, TimestampMixin
 
 if TYPE_CHECKING:  # pragma: no cover
+    from app.models.delivery_proof import DeliveryProof
+    from app.models.invoice import Invoice
     from app.models.order_status_history import OrderStatusHistory
     from app.models.user import User
 
@@ -84,9 +86,19 @@ class Order(Base, TimestampMixin):
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Вартість за тарифною сіткою (частина 3)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+
     customer: Mapped[User] = relationship(back_populates="orders", foreign_keys=[customer_id])
     courier: Mapped[User | None] = relationship(
         back_populates="assigned_orders", foreign_keys=[courier_id]
+    )
+    invoice: Mapped[Invoice | None] = relationship(
+        back_populates="order", cascade="all, delete-orphan", uselist=False
+    )
+    delivery_proof: Mapped[DeliveryProof | None] = relationship(
+        back_populates="order", cascade="all, delete-orphan", uselist=False
     )
     status_history: Mapped[list[OrderStatusHistory]] = relationship(
         back_populates="order",
@@ -103,6 +115,11 @@ class Order(Base, TimestampMixin):
         Index("ix_orders_customer_id_status", "customer_id", "status"),
         Index("ix_orders_courier_id_status", "courier_id", "status"),
     )
+
+    @property
+    def payment_status(self):  # type: ignore[no-untyped-def]
+        """Стан рахунку або None, якщо рахунку ще немає."""
+        return self.invoice.status if self.invoice is not None else None
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<Order id={self.id} tracking={self.tracking_number!r} status={self.status}>"

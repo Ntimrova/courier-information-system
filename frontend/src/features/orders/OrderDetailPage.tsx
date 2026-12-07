@@ -1,5 +1,8 @@
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import PaymentIcon from '@mui/icons-material/Payment';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import {
   Box,
   Button,
@@ -25,21 +28,32 @@ import {
   canAssignCourier,
   canCancelOrder,
   canChangeOrderStatus,
+  canDeliverWithProof,
   canEditOrder,
+  canPayOrder,
   courierNextStatuses,
   nextStatuses,
 } from '@/auth/permissions';
 import { useAuth } from '@/auth/useAuth';
 import { AssignCourierDialog } from '@/features/orders/AssignCourierDialog';
+import { DeliverDialog } from '@/features/orders/DeliverDialog';
+import { PaymentDialog } from '@/features/orders/PaymentDialog';
+import { InvoiceStatusChip } from '@/components/common/InvoiceStatusChip';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { useNotify } from '@/components/common/NotifyContext';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ErrorState, LoadingState } from '@/components/common/StateViews';
 import { StatusChip } from '@/components/common/StatusChip';
-import { DELIVERY_TYPE_LABELS, PACKAGE_SIZE_LABELS, STATUS_LABELS, t } from '@/i18n/uk';
+import {
+  DELIVERY_TYPE_LABELS,
+  PACKAGE_SIZE_LABELS,
+  PAYMENT_METHOD_LABELS,
+  STATUS_LABELS,
+  t,
+} from '@/i18n/uk';
 import { errorMessage } from '@/lib/errors';
-import { formatDate, formatDateTime, formatWeight } from '@/lib/format';
-import type { OrderStatus } from '@/types/api';
+import { formatDate, formatDateTime, formatMoney, formatWeight } from '@/lib/format';
+import type { DeliveryProofPayload, OrderStatus, PaymentPayload } from '@/types/api';
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -66,6 +80,8 @@ export function OrderDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [statusValue, setStatusValue] = useState<OrderStatus | ''>('');
   const [statusComment, setStatusComment] = useState('');
+  const [deliverOpen, setDeliverOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
 
   const orderQuery = useQuery({
     queryKey: ['orders', orderId],
@@ -77,6 +93,19 @@ export function OrderDetailPage() {
     queryKey: ['orders', orderId, 'history'],
     queryFn: () => ordersApi.history(orderId),
     enabled: Number.isFinite(orderId) && orderQuery.isSuccess,
+  });
+
+  const proofQuery = useQuery({
+    queryKey: ['orders', orderId, 'proof'],
+    queryFn: () => ordersApi.proof(orderId),
+    enabled: orderQuery.isSuccess && orderQuery.data.status === 'DELIVERED',
+    retry: false,
+  });
+
+  const invoiceQuery = useQuery({
+    queryKey: ['orders', orderId, 'invoice'],
+    queryFn: () => ordersApi.invoice(orderId),
+    enabled: orderQuery.isSuccess && orderQuery.data.invoice != null && user?.role !== 'COURIER',
   });
 
   const refreshAll = async () => {
@@ -119,6 +148,34 @@ export function OrderDetailPage() {
     onError: (error) => notify(errorMessage(error), 'error'),
   });
 
+  const autoAssignMutation = useMutation({
+    mutationFn: () => ordersApi.autoAssign(orderId),
+    onSuccess: async () => {
+      notify(t.autoAssignDone);
+      setAssignOpen(false);
+      await refreshAll();
+    },
+    onError: (error) => notify(errorMessage(error), 'error'),
+  });
+
+  const deliverMutation = useMutation({
+    mutationFn: (payload: DeliveryProofPayload) => ordersApi.deliver(orderId, payload),
+    onSuccess: async () => {
+      notify(t.deliverDone);
+      setDeliverOpen(false);
+      await refreshAll();
+    },
+  });
+
+  const payMutation = useMutation({
+    mutationFn: (payload: PaymentPayload) => ordersApi.pay(orderId, payload),
+    onSuccess: async (invoice) => {
+      notify(invoice.payment_method === 'CASH' ? t.payCashSuccess : t.paySuccess);
+      setPayOpen(false);
+      await refreshAll();
+    },
+  });
+
   if (orderQuery.isPending) return <LoadingState />;
   if (orderQuery.isError) {
     return <ErrorState error={orderQuery.error} onRetry={() => orderQuery.refetch()} />;
@@ -132,6 +189,9 @@ export function OrderDetailPage() {
     ? canChangeOrderStatus(user.role, { courier_id: order.courier_id }, user.id)
     : false;
   const canAssign = user ? canAssignCourier(user.role, order.status) : false;
+  const canDeliver = user ? canDeliverWithProof(user.role, order, user.id) : false;
+  const canPay = user ? canPayOrder(user.role, order, user.id) : false;
+  const showMoney = user?.role !== 'COURIER' && order.price != null;
   // Скасування має власну кнопку, тож зі списку статусів його прибираємо.
   // Кур'єру показуємо лише ті статуси, якими він реально керує.
   const availableStatuses =
@@ -189,6 +249,21 @@ export function OrderDetailPage() {
             ) : null}
           </Stack>
 
+          {canDeliver ? (
+            <>
+              <Divider sx={{ mb: 2 }} />
+              <Button
+                variant="contained"
+                color="success"
+                startIcon={<TaskAltIcon />}
+                onClick={() => setDeliverOpen(true)}
+                sx={{ mb: canChangeStatus ? 2 : 0 }}
+              >
+                {t.deliverAction}
+              </Button>
+            </>
+          ) : null}
+
           {canChangeStatus ? (
             <>
               <Divider sx={{ mb: 2 }} />
@@ -237,6 +312,129 @@ export function OrderDetailPage() {
             </>
           ) : null}
         </Paper>
+
+        {showMoney ? (
+          <Paper variant="outlined" sx={{ p: 2.5 }}>
+            <Stack
+              direction="row"
+              justifyContent="space-between"
+              alignItems="center"
+              flexWrap="wrap"
+              gap={1}
+              sx={{ mb: 1 }}
+            >
+              <Typography variant="subtitle1">{t.fieldPayment}</Typography>
+              <Stack direction="row" spacing={1}>
+                {order.invoice ? (
+                  <Button
+                    component={RouterLink}
+                    to={`/orders/${order.id}/invoice`}
+                    size="small"
+                    variant="outlined"
+                    startIcon={<ReceiptLongIcon />}
+                  >
+                    {t.invoiceOpen}
+                  </Button>
+                ) : null}
+                {canPay ? (
+                  <Button
+                    size="small"
+                    variant="contained"
+                    startIcon={<PaymentIcon />}
+                    onClick={() => setPayOpen(true)}
+                  >
+                    {t.paySubmit}
+                  </Button>
+                ) : null}
+              </Stack>
+            </Stack>
+            <Divider sx={{ mb: 2 }} />
+            <Stack direction="row" flexWrap="wrap" gap={2} alignItems="center">
+              <Field label={t.fieldPrice} value={formatMoney(order.price)} />
+              <Field
+                label={t.fieldDistance}
+                value={order.distance_km != null ? `${order.distance_km} км` : '-'}
+              />
+              {order.invoice ? (
+                <Box sx={{ flex: '1 1 260px', minWidth: 220 }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {t.invoiceNumber}: {order.invoice.number}
+                  </Typography>
+                  <Box>
+                    <InvoiceStatusChip status={order.invoice.status} />
+                  </Box>
+                </Box>
+              ) : null}
+              {invoiceQuery.data?.payment_method ? (
+                <Field
+                  label={t.fieldPayment}
+                  value={`${PAYMENT_METHOD_LABELS[invoiceQuery.data.payment_method]}${
+                    invoiceQuery.data.card_last4 ? ` •••• ${invoiceQuery.data.card_last4}` : ''
+                  }`}
+                />
+              ) : null}
+            </Stack>
+          </Paper>
+        ) : null}
+
+        {proofQuery.data ? (
+          <Paper variant="outlined" sx={{ p: 2.5 }}>
+            <Typography variant="subtitle1" gutterBottom>
+              {t.proofTitle}
+            </Typography>
+            <Divider sx={{ mb: 2 }} />
+            <Stack direction="row" flexWrap="wrap" gap={3} alignItems="flex-start">
+              <Field label={t.proofReceivedBy} value={proofQuery.data.recipient_name} />
+              <Field label={t.fieldTime} value={formatDateTime(proofQuery.data.created_at)} />
+              {proofQuery.data.note ? (
+                <Field label={t.deliverNote} value={proofQuery.data.note} />
+              ) : null}
+            </Stack>
+            <Stack direction="row" flexWrap="wrap" gap={3} sx={{ mt: 2 }}>
+              {proofQuery.data.signature_data ? (
+                <Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {t.proofSignature}
+                  </Typography>
+                  <Box
+                    component="img"
+                    src={proofQuery.data.signature_data}
+                    alt={t.proofSignature}
+                    sx={{
+                      display: 'block',
+                      maxWidth: 320,
+                      width: '100%',
+                      bgcolor: '#fff',
+                      border: 1,
+                      borderColor: 'divider',
+                      borderRadius: 2,
+                    }}
+                  />
+                </Box>
+              ) : null}
+              {proofQuery.data.photo_data ? (
+                <Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {t.proofPhoto}
+                  </Typography>
+                  <Box
+                    component="img"
+                    src={proofQuery.data.photo_data}
+                    alt={t.proofPhoto}
+                    sx={{
+                      display: 'block',
+                      maxWidth: 320,
+                      width: '100%',
+                      border: 1,
+                      borderColor: 'divider',
+                      borderRadius: 2,
+                    }}
+                  />
+                </Box>
+              ) : null}
+            </Stack>
+          </Paper>
+        ) : null}
 
         <Paper variant="outlined" sx={{ p: 2.5 }}>
           <Typography variant="subtitle1" gutterBottom>
@@ -352,10 +550,39 @@ export function OrderDetailPage() {
 
       <AssignCourierDialog
         open={assignOpen}
-        busy={assignMutation.isPending}
+        orderId={orderId}
+        busy={assignMutation.isPending || autoAssignMutation.isPending}
         onAssign={(courierId) => assignMutation.mutate(courierId)}
+        onAuto={() => autoAssignMutation.mutate()}
         onClose={() => setAssignOpen(false)}
       />
+
+      <DeliverDialog
+        open={deliverOpen}
+        defaultRecipient={order.recipient_name}
+        busy={deliverMutation.isPending}
+        error={deliverMutation.isError ? errorMessage(deliverMutation.error) : null}
+        onSubmit={(payload) => deliverMutation.mutate(payload)}
+        onClose={() => {
+          deliverMutation.reset();
+          setDeliverOpen(false);
+        }}
+      />
+
+      {order.invoice ? (
+        <PaymentDialog
+          open={payOpen}
+          amount={order.invoice.amount}
+          canTakeCash={user?.role === 'ADMIN' || user?.role === 'DISPATCHER'}
+          busy={payMutation.isPending}
+          error={payMutation.isError ? errorMessage(payMutation.error) : null}
+          onPay={(payload) => payMutation.mutate(payload)}
+          onClose={() => {
+            payMutation.reset();
+            setPayOpen(false);
+          }}
+        />
+      ) : null}
     </Box>
   );
 }

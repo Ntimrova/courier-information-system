@@ -51,3 +51,26 @@ export function truncate(value: string, maxLength = 48): string {
   if (value.length <= maxLength) return value;
   return `${value.slice(0, maxLength - 1)}…`;
 }
+
+const moneyFormatter = new Intl.NumberFormat('uk-UA', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** "97.5" -> "97,50 грн" */
+export function formatMoney(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '-';
+  const numeric = typeof value === 'number' ? value : Number.parseFloat(value);
+  if (Number.isNaN(numeric)) return String(value);
+  return `${moneyFormatter.format(numeric)} грн`;
+}
+
+/** 125 -> "2 год 5 хв" */
+export function formatMinutes(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '-';
+  const total = Math.round(value);
+  if (total < 60) return `${total} хв`;
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return minutes ? `${hours} год ${minutes} хв` : `${hours} год`;
+}

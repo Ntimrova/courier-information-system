@@ -52,6 +52,42 @@ class VehicleType(str, Enum):
     CAR = "CAR"
 
 
+class InvoiceStatus(str, Enum):
+    """Стан рахунку за доставку (частина 3)."""
+
+    ISSUED = "ISSUED"
+    PAID = "PAID"
+    CANCELLED = "CANCELLED"
+    REFUNDED = "REFUNDED"
+
+
+class PaymentMethod(str, Enum):
+    """Спосіб оплати рахунку."""
+
+    CARD = "CARD"
+    CASH = "CASH"
+
+
+class NotificationChannel(str, Enum):
+    """Канал сповіщення."""
+
+    IN_APP = "IN_APP"
+    EMAIL = "EMAIL"
+    SMS = "SMS"
+
+
+class NotificationStatus(str, Enum):
+    """Результат відправлення сповіщення.
+
+    SIMULATED - канал не налаштований (немає SMTP/SMS-шлюзу), повідомлення
+    лише записано в журнал.
+    """
+
+    SENT = "SENT"
+    SIMULATED = "SIMULATED"
+    FAILED = "FAILED"
+
+
 #: Статуси, доступні в першій частині системи.
 PART_ONE_STATUSES: frozenset[OrderStatus] = frozenset(
     {

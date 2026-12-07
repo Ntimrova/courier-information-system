@@ -94,6 +94,9 @@ export interface Order {
   created_at: string;
   updated_at: string;
   cancelled_at: string | null;
+  price: string | null;
+  distance_km: number | null;
+  invoice: InvoiceBrief | null;
 }
 
 export interface OrderListItem {
@@ -113,6 +116,8 @@ export interface OrderListItem {
   desired_delivery_date: string;
   status: AnyOrderStatus;
   created_at: string;
+  price: string | null;
+  payment_status: InvoiceStatus | null;
 }
 
 export interface RouteStop {
@@ -120,6 +125,7 @@ export interface RouteStop {
   tracking_number: string;
   stage: 'pickup' | 'delivery';
   address: string;
+  recipient_name: string;
   lat: number;
   lng: number;
   status: AnyOrderStatus;
@@ -128,6 +134,11 @@ export interface RouteStop {
 export interface RouteResponse {
   stops: RouteStop[];
   total_distance_km: number;
+  road_distance_km: number | null;
+  duration_min: number | null;
+  /** Точки лінії маршруту [lat, lng]. */
+  geometry: [number, number][];
+  routing_source: 'osrm' | 'straight';
 }
 
 export interface TrackingHistoryItem {
@@ -282,4 +293,187 @@ export interface OrderListQuery {
   delivery_type?: DeliveryType | '';
   date_from?: string;
   date_to?: string;
+}
+
+// --- Частина 3: тарифи, рахунки, сповіщення, підтвердження, аналітика ---
+
+export const INVOICE_STATUSES = ['ISSUED', 'PAID', 'CANCELLED', 'REFUNDED'] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const PAYMENT_METHODS = ['CARD', 'CASH'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export interface InvoiceBrief {
+  number: string;
+  amount: string;
+  status: InvoiceStatus;
+  paid_at: string | null;
+}
+
+export interface Invoice {
+  id: number;
+  number: string;
+  order_id: number;
+  tracking_number: string;
+  amount: string;
+  currency: string;
+  status: InvoiceStatus;
+  payment_method: PaymentMethod | null;
+  paid_at: string | null;
+  transaction_id: string | null;
+  card_last4: string | null;
+  created_at: string;
+  customer_name: string;
+  customer_email: string;
+  sender_name: string;
+  pickup_address: string;
+  recipient_name: string;
+  delivery_address: string;
+  package_description: string;
+  package_weight: string;
+  package_size: PackageSize;
+  delivery_type: DeliveryType;
+  distance_km: number | null;
+  desired_delivery_date: string;
+}
+
+export interface InvoiceListItem {
+  id: number;
+  number: string;
+  order_id: number;
+  tracking_number: string;
+  amount: string;
+  status: InvoiceStatus;
+  payment_method: PaymentMethod | null;
+  paid_at: string | null;
+  created_at: string;
+  customer_name: string;
+}
+
+export interface PaymentPayload {
+  method: PaymentMethod;
+  card_number?: string;
+  card_holder?: string;
+  expiry?: string;
+  cvv?: string;
+}
+
+export interface Tariff {
+  base_fee: string;
+  per_kg: string;
+  per_km: string;
+  size_small_multiplier: string;
+  size_medium_multiplier: string;
+  size_large_multiplier: string;
+  express_multiplier: string;
+  min_price: string;
+  updated_at: string;
+}
+
+export type TariffUpdatePayload = Partial<Omit<Tariff, 'updated_at'>>;
+
+export interface QuoteRequest {
+  distance_km?: number;
+  package_weight: string;
+  package_size: PackageSize;
+  delivery_type: DeliveryType;
+  pickup_address?: string;
+  delivery_address?: string;
+}
+
+export interface Quote {
+  base_fee: string;
+  weight_part: string;
+  distance_part: string;
+  subtotal: string;
+  size_multiplier: string;
+  delivery_multiplier: string;
+  total: string;
+  distance_km: number;
+  distance_estimated: boolean;
+  currency: string;
+}
+
+export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'SMS';
+
+export interface AppNotification {
+  id: number;
+  order_id: number | null;
+  channel: NotificationChannel;
+  recipient: string;
+  subject: string;
+  body: string;
+  status: 'SENT' | 'SIMULATED' | 'FAILED';
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface DeliveryProof {
+  order_id: number;
+  recipient_name: string;
+  signature_data: string | null;
+  photo_data: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface DeliveryProofPayload {
+  recipient_name?: string;
+  signature_data?: string | null;
+  photo_data?: string | null;
+  note?: string;
+}
+
+export interface CourierSuggestion {
+  courier: UserShort;
+  score: number;
+  eligible: boolean;
+  active_orders: number;
+  max_daily_orders: number;
+  vehicle_type: VehicleType | null;
+  work_zone: string;
+  distance_to_pickup_km: number | null;
+  reasons: string[];
+}
+
+export interface AutoAssignResult {
+  assigned: number;
+  skipped: number;
+  details: string[];
+}
+
+export interface AnalyticsKpi {
+  total_orders: number;
+  active_orders: number;
+  delivered: number;
+  failed: number;
+  cancelled: number;
+  success_rate: number | null;
+  revenue_billed: string;
+  revenue_paid: string;
+  average_price: string | null;
+  average_delivery_minutes: number | null;
+}
+
+export interface AnalyticsCourier {
+  courier_id: number;
+  courier_name: string;
+  assigned_total: number;
+  delivered: number;
+  failed: number;
+  in_progress: number;
+  success_rate: number | null;
+  average_delivery_minutes: number | null;
+  revenue_delivered: string;
+}
+
+export interface AnalyticsOverview {
+  date_from: string;
+  date_to: string;
+  kpi: AnalyticsKpi;
+  by_day: { date: string; orders: number; revenue: string }[];
+  by_hour: { hour: number; orders: number }[];
+  by_status: { key: string; count: number }[];
+  by_delivery_type: { key: string; count: number }[];
+  couriers: AnalyticsCourier[];
 }

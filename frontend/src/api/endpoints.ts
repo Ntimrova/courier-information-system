@@ -2,7 +2,22 @@
 
 import { API_V1, apiClient } from '@/api/client';
 import type {
+  AnalyticsOverview,
+  AppNotification,
+  AutoAssignResult,
   CourierProfileUpdatePayload,
+  CourierSuggestion,
+  DeliveryProof,
+  DeliveryProofPayload,
+  Invoice,
+  InvoiceListItem,
+  InvoiceStatus,
+  NotificationChannel,
+  PaymentPayload,
+  Quote,
+  QuoteRequest,
+  Tariff,
+  TariffUpdatePayload,
   DashboardSummary,
   LoginPayload,
   Order,
@@ -152,6 +167,128 @@ export const ordersApi = {
   async map(): Promise<OrderListItem[]> {
     const { data } = await apiClient.get<OrderListItem[]>(`${API_V1}/orders/map`);
     return data;
+  },
+  async suggestions(orderId: number): Promise<CourierSuggestion[]> {
+    const { data } = await apiClient.get<CourierSuggestion[]>(
+      `${API_V1}/orders/${orderId}/courier-suggestions`,
+    );
+    return data;
+  },
+  async autoAssign(orderId: number): Promise<Order> {
+    const { data } = await apiClient.post<Order>(`${API_V1}/orders/${orderId}/auto-assign`);
+    return data;
+  },
+  async autoAssignAll(): Promise<AutoAssignResult> {
+    const { data } = await apiClient.post<AutoAssignResult>(`${API_V1}/orders/auto-assign-all`);
+    return data;
+  },
+  async deliver(orderId: number, payload: DeliveryProofPayload): Promise<Order> {
+    const { data } = await apiClient.post<Order>(`${API_V1}/orders/${orderId}/deliver`, payload);
+    return data;
+  },
+  async proof(orderId: number): Promise<DeliveryProof> {
+    const { data } = await apiClient.get<DeliveryProof>(`${API_V1}/orders/${orderId}/proof`);
+    return data;
+  },
+  async invoice(orderId: number): Promise<Invoice> {
+    const { data } = await apiClient.get<Invoice>(`${API_V1}/orders/${orderId}/invoice`);
+    return data;
+  },
+  async pay(orderId: number, payload: PaymentPayload): Promise<Invoice> {
+    const { data } = await apiClient.post<Invoice>(`${API_V1}/orders/${orderId}/payment`, payload);
+    return data;
+  },
+};
+
+// --- Тарифи ---
+
+export const tariffsApi = {
+  async get(): Promise<Tariff> {
+    const { data } = await apiClient.get<Tariff>(`${API_V1}/tariffs`);
+    return data;
+  },
+  async update(payload: TariffUpdatePayload): Promise<Tariff> {
+    const { data } = await apiClient.put<Tariff>(`${API_V1}/tariffs`, payload);
+    return data;
+  },
+  async quote(payload: QuoteRequest): Promise<Quote> {
+    const { data } = await apiClient.post<Quote>(`${API_V1}/tariffs/quote`, payload);
+    return data;
+  },
+};
+
+// --- Рахунки ---
+
+export const invoicesApi = {
+  async list(
+    page: number,
+    pageSize: number,
+    status?: InvoiceStatus | '',
+  ): Promise<PaginatedResponse<InvoiceListItem>> {
+    const { data } = await apiClient.get<PaginatedResponse<InvoiceListItem>>(`${API_V1}/invoices`, {
+      params: cleanParams({ page, page_size: pageSize, status }),
+    });
+    return data;
+  },
+};
+
+// --- Сповіщення ---
+
+export const notificationsApi = {
+  async list(
+    page: number,
+    pageSize: number,
+    channel?: NotificationChannel,
+    logOnly = false,
+  ): Promise<PaginatedResponse<AppNotification>> {
+    const { data } = await apiClient.get<PaginatedResponse<AppNotification>>(
+      `${API_V1}/notifications`,
+      {
+        params: cleanParams({ page, page_size: pageSize, channel, log_only: logOnly || undefined }),
+      },
+    );
+    return data;
+  },
+  async unreadCount(): Promise<number> {
+    const { data } = await apiClient.get<{ unread: number }>(
+      `${API_V1}/notifications/unread-count`,
+    );
+    return data.unread;
+  },
+  async markRead(id: number): Promise<AppNotification> {
+    const { data } = await apiClient.post<AppNotification>(`${API_V1}/notifications/${id}/read`);
+    return data;
+  },
+  async readAll(): Promise<void> {
+    await apiClient.post(`${API_V1}/notifications/read-all`);
+  },
+};
+
+// --- Аналітика ---
+
+export const analyticsApi = {
+  async overview(dateFrom?: string, dateTo?: string): Promise<AnalyticsOverview> {
+    const { data } = await apiClient.get<AnalyticsOverview>(`${API_V1}/analytics/overview`, {
+      params: cleanParams({ date_from: dateFrom, date_to: dateTo }),
+    });
+    return data;
+  },
+  /** Скачує CSV через авторизований запит і віддає браузеру як файл. */
+  async download(kind: 'orders' | 'couriers', dateFrom?: string, dateTo?: string): Promise<void> {
+    const response = await apiClient.get<Blob>(`${API_V1}/analytics/export/${kind}`, {
+      params: cleanParams({ date_from: dateFrom, date_to: dateTo }),
+      responseType: 'blob',
+    });
+    const disposition = String(response.headers['content-disposition'] ?? '');
+    const match = /filename="?([^";]+)"?/.exec(disposition);
+    const url = URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = match?.[1] ?? `${kind}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   },
 };
 

@@ -1,6 +1,15 @@
 /** Усі підписи інтерфейсу в одному місці - українською. */
 
-import type { AnyOrderStatus, DeliveryType, PackageSize, UserRole, VehicleType } from '@/types/api';
+import type {
+  AnyOrderStatus,
+  DeliveryType,
+  InvoiceStatus,
+  NotificationChannel,
+  PackageSize,
+  PaymentMethod,
+  UserRole,
+  VehicleType,
+} from '@/types/api';
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: 'Адміністратор',
@@ -30,6 +39,24 @@ export const PACKAGE_SIZE_LABELS: Record<PackageSize, string> = {
   SMALL: 'Малий',
   MEDIUM: 'Середній',
   LARGE: 'Великий',
+};
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  ISSUED: 'Очікує оплати',
+  PAID: 'Сплачено',
+  CANCELLED: 'Скасовано',
+  REFUNDED: 'Повернено',
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  CARD: 'Картка',
+  CASH: 'Готівка',
+};
+
+export const CHANNEL_LABELS: Record<NotificationChannel, string> = {
+  IN_APP: 'У застосунку',
+  EMAIL: 'Email',
+  SMS: 'SMS',
 };
 
 export const VEHICLE_TYPE_LABELS: Record<VehicleType, string> = {
@@ -235,13 +262,13 @@ export const t = {
 
   // Маршрут кур'єра
   routeTitle: 'Маршрут на сьогодні',
-  routeSubtitle: "Порядок зупинок за найближчим сусідом, зупинка - заберіть відправлення, доставка - привезіть одержувачу",
+  routeSubtitle:
+    'Порядок зупинок за найближчим сусідом, зупинка - заберіть відправлення, доставка - привезіть одержувачу',
   routeEmpty: 'На сьогодні немає активних доставок',
   routeTotalDistance: 'Орієнтовна довжина маршруту',
   routeStagePickup: 'Забрати відправлення',
   routeStageDelivery: 'Доставити одержувачу',
-  routeNoCoordinates:
-    'Частина адрес не має визначених координат і не показана на карті',
+  routeNoCoordinates: 'Частина адрес не має визначених координат і не показана на карті',
 
   // Карта доставок
   mapTitle: 'Карта доставок',
@@ -255,6 +282,162 @@ export const t = {
   trackingButton: 'Відстежити',
   trackingNotFound: 'Замовлення з таким номером не знайдено. Перевірте правильність номера',
   trackingBackToSite: 'Увійти в систему',
+
+  // --- Частина 3 ---
+  fieldTime: 'Час',
+  navTariffs: 'Тарифи',
+  navInvoices: 'Рахунки',
+  navAnalytics: 'Аналітика',
+  navNotifications: 'Сповіщення',
+
+  // Вартість і рахунок
+  fieldPrice: 'Вартість доставки',
+  fieldDistance: 'Відстань',
+  fieldPayment: 'Оплата',
+  colPrice: 'Вартість',
+  colPayment: 'Оплата',
+  quoteTitle: 'Орієнтовна вартість',
+  quoteHint: 'Заповніть вагу й адреси - вартість розрахується автоматично',
+  quoteBase: 'Базова ставка',
+  quoteWeight: 'За вагу',
+  quoteDistance: 'За відстань',
+  quoteSize: 'Коефіцієнт розміру',
+  quoteDelivery: 'Коефіцієнт експрес-доставки',
+  quoteTotal: 'До сплати',
+  quoteEstimated: 'Адреси не вдалося визначити на карті - відстань прийнята за 5 км',
+  invoiceTitle: 'Рахунок',
+  invoiceOpen: 'Рахунок',
+  invoicePrint: 'Друкувати',
+  invoiceNumber: 'Номер рахунку',
+  invoiceDate: 'Дата виставлення',
+  invoicePaidAt: 'Дата оплати',
+  invoiceTransaction: 'Транзакція',
+  invoicePayer: 'Платник',
+  invoiceService: 'Послуга',
+  invoiceServiceText: "Кур'єрська доставка",
+  invoiceTotal: 'Разом до сплати',
+  invoiceTestNote:
+    'Навчальний проєкт: оплата працює в тестовому режимі, реальні гроші не списуються.',
+  invoicesTitle: 'Рахунки',
+  invoicesSubtitle: 'Рахунки за доставку та їхній стан',
+  invoicesEmpty: 'Рахунків поки немає',
+  allInvoiceStatuses: 'Усі стани',
+
+  // Оплата
+  payTitle: 'Оплата замовлення',
+  payByCard: 'Оплатити карткою',
+  payCash: 'Прийняти готівку',
+  payCardNumber: 'Номер картки',
+  payCardHolder: "Ім'я власника",
+  payExpiry: 'Термін дії (ММ/РР)',
+  payCvv: 'CVV',
+  payAmount: 'Сума до сплати',
+  payTestHint:
+    'Тестовий режим: картка 4242 4242 4242 4242 проходить, 4000 0000 0000 0002 - відхиляється банком. Дані картки не зберігаються.',
+  paySubmit: 'Сплатити',
+  paySuccess: 'Оплата пройшла успішно',
+  payCashConfirm: 'Підтвердити отримання готівки',
+  payCashSuccess: 'Оплату готівкою зафіксовано',
+
+  // Тарифи
+  tariffsTitle: 'Тарифна сітка',
+  tariffsSubtitle:
+    'Вартість = (база + вага × ціна за кг + відстань × ціна за км) × розмір × тип доставки',
+  tariffBaseFee: 'Базова ставка, грн',
+  tariffPerKg: 'Ціна за кг, грн',
+  tariffPerKm: 'Ціна за км, грн',
+  tariffSmall: 'Коефіцієнт: малий',
+  tariffMedium: 'Коефіцієнт: середній',
+  tariffLarge: 'Коефіцієнт: великий',
+  tariffExpress: 'Коефіцієнт: експрес',
+  tariffMin: 'Мінімальна вартість, грн',
+  tariffSaved: 'Тарифи збережено',
+  tariffReadOnly: 'Змінювати тарифи може лише адміністратор',
+  tariffCalcTitle: 'Калькулятор',
+  tariffCalcWeight: 'Вага, кг',
+  tariffCalcDistance: 'Відстань, км',
+
+  // Сповіщення
+  notificationsTitle: 'Сповіщення',
+  notificationsSubtitle: 'Події за вашими замовленнями',
+  notificationsEmpty: 'Сповіщень поки немає',
+  notificationsTabApp: 'У застосунку',
+  notificationsTabLog: 'Журнал email та SMS',
+  notificationsReadAll: 'Позначити все прочитаним',
+  notificationsLogHint:
+    'Email надсилається, якщо на сервері налаштовано SMTP; SMS у навчальній версії імітуються. Статус «Імітація» означає, що повідомлення лише записано в журнал.',
+  notificationStatusSent: 'Надіслано',
+  notificationStatusSimulated: 'Імітація',
+  notificationStatusFailed: 'Помилка',
+  notificationOpenOrder: 'До замовлення',
+
+  // Підтвердження доставки
+  deliverTitle: 'Підтвердження доставки',
+  deliverAction: 'Підтвердити доставку',
+  deliverRecipient: "Ім'я того, хто отримав",
+  deliverSignature: 'Підпис одержувача',
+  deliverSignatureHint: 'Попросіть одержувача розписатися пальцем або мишею',
+  deliverClear: 'Очистити',
+  deliverPhoto: 'Фото вручення',
+  deliverAddPhoto: 'Додати фото',
+  deliverNote: 'Примітка',
+  deliverNeedProof: 'Додайте підпис або фото вручення',
+  deliverDone: 'Доставку підтверджено',
+  proofTitle: 'Підтвердження вручення',
+  proofReceivedBy: 'Отримав',
+  proofSignature: 'Підпис',
+  proofPhoto: 'Фото',
+
+  // Призначення кур'єра
+  suggestTitle: "Рекомендовані кур'єри",
+  suggestBest: 'Найкращий',
+  suggestAssign: 'Призначити',
+  suggestNotEligible: 'Не підходить',
+  suggestScore: 'балів',
+  suggestLoad: 'Навантаження',
+  suggestAuto: 'Автопризначення',
+  autoAssignDone: 'Автопризначення виконано',
+  autoAssignAll: 'Автопризначити чергу',
+  autoAssignAllDone: 'Призначено замовлень',
+  autoAssignSkipped: 'Не вдалося призначити',
+
+  // Маршрут по дорогах
+  routeByRoad: 'По дорогах',
+  routeStraight: 'По прямій (OSRM недоступний)',
+  routeDuration: 'Час у дорозі',
+  routeSource: 'Побудова маршруту',
+
+  // Аналітика
+  analyticsTitle: 'Аналітика',
+  analyticsSubtitle: "Навантаження, виручка та ефективність кур'єрів",
+  analyticsPeriodFrom: 'З',
+  analyticsPeriodTo: 'По',
+  analyticsExportOrders: 'Експорт замовлень (CSV)',
+  analyticsExportCouriers: "Експорт кур'єрів (CSV)",
+  analyticsTotal: 'Замовлень',
+  analyticsActive: 'У роботі зараз',
+  analyticsDelivered: 'Доставлено',
+  analyticsFailed: 'Невдало',
+  analyticsCancelled: 'Скасовано',
+  analyticsSuccessRate: 'Успішність доставок',
+  analyticsAvgTime: 'Середній час доставки',
+  analyticsAvgPrice: 'Середній чек',
+  analyticsBilled: 'Виставлено рахунків',
+  analyticsPaid: 'Отримано оплат',
+  analyticsByDay: 'Замовлення за днями',
+  analyticsRevenueByDay: 'Виручка за днями',
+  analyticsByHour: 'Навантаження за годинами доби',
+  analyticsByStatus: 'За статусами',
+  analyticsCouriers: "KPI кур'єрів",
+  analyticsColCourier: "Кур'єр",
+  analyticsColAssigned: 'Призначено',
+  analyticsColDelivered: 'Доставлено',
+  analyticsColFailed: 'Невдало',
+  analyticsColActive: 'У роботі',
+  analyticsColRate: 'Успішність',
+  analyticsColTime: 'Сер. час',
+  analyticsColRevenue: 'Виручка',
+  analyticsExported: 'Файл завантажено',
 
   // Сторінки помилок
   forbiddenTitle: 'Доступ заборонено',

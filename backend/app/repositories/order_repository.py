@@ -35,7 +35,7 @@ class OrderRepository:
     def get_by_id(self, order_id: int, *, with_customer: bool = True) -> Order | None:
         stmt = select(Order).where(Order.id == order_id)
         if with_customer:
-            stmt = stmt.options(joinedload(Order.customer))
+            stmt = stmt.options(joinedload(Order.customer), joinedload(Order.invoice))
         return self.session.execute(stmt).unique().scalar_one_or_none()
 
     def get_by_tracking_number(self, tracking_number: str) -> Order | None:
@@ -119,7 +119,7 @@ class OrderRepository:
 
         stmt = self._apply_filters(select(Order), **filters)
         stmt = (
-            stmt.options(joinedload(Order.customer))
+            stmt.options(joinedload(Order.customer), joinedload(Order.invoice))
             .order_by(order_by, Order.id.desc())
             .offset(page.offset)
             .limit(page.limit)

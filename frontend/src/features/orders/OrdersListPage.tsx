@@ -1,4 +1,5 @@
 import AddIcon from '@mui/icons-material/Add';
+import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import {
   Box,
   Button,
@@ -15,18 +16,21 @@ import {
   TableSortLabel,
   TextField,
 } from '@mui/material';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { ordersApi } from '@/api/endpoints';
 import { canCreateOrders, canSeeAllOrders } from '@/auth/permissions';
 import { useAuth } from '@/auth/useAuth';
+import { InvoiceStatusChip } from '@/components/common/InvoiceStatusChip';
+import { useNotify } from '@/components/common/NotifyContext';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/common/StateViews';
 import { StatusChip } from '@/components/common/StatusChip';
 import { DELIVERY_TYPE_LABELS, STATUS_LABELS, t } from '@/i18n/uk';
-import { formatDate, formatDateTime, truncate } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { formatDate, formatDateTime, formatMoney, truncate } from '@/lib/format';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { DELIVERY_TYPES, ORDER_STATUSES, type DeliveryType, type OrderStatus } from '@/types/api';
 
@@ -35,6 +39,23 @@ type SortField = 'tracking_number' | 'desired_delivery_date' | 'status' | 'creat
 export function OrdersListPage() {
   const { user } = useAuth();
   const showsAllOrders = user ? canSeeAllOrders(user.role) : false;
+  const showsMoney = user?.role !== 'COURIER';
+  const notify = useNotify();
+  const queryClient = useQueryClient();
+
+  const autoAssignAll = useMutation({
+    mutationFn: ordersApi.autoAssignAll,
+    onSuccess: async (result) => {
+      const skipped = result.skipped > 0 ? `. ${t.autoAssignSkipped}: ${result.skipped}` : '';
+      notify(
+        `${t.autoAssignAllDone}: ${result.assigned}${skipped}`,
+        result.assigned ? 'success' : 'info',
+      );
+      await queryClient.invalidateQueries({ queryKey: ['orders'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (error) => notify(errorMessage(error), 'error'),
+  });
 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
@@ -105,16 +126,28 @@ export function OrdersListPage() {
               : t.myOrdersTitle
         }
         action={
-          user && canCreateOrders(user.role) ? (
-            <Button
-              component={RouterLink}
-              to="/orders/new"
-              variant="contained"
-              startIcon={<AddIcon />}
-            >
-              {t.navNewOrder}
-            </Button>
-          ) : undefined
+          <Stack direction="row" spacing={1}>
+            {showsAllOrders ? (
+              <Button
+                variant="outlined"
+                startIcon={<AutoFixHighIcon />}
+                disabled={autoAssignAll.isPending}
+                onClick={() => autoAssignAll.mutate()}
+              >
+                {t.autoAssignAll}
+              </Button>
+            ) : null}
+            {user && canCreateOrders(user.role) ? (
+              <Button
+                component={RouterLink}
+                to="/orders/new"
+                variant="contained"
+                startIcon={<AddIcon />}
+              >
+                {t.navNewOrder}
+              </Button>
+            ) : null}
+          </Stack>
         }
       />
 
@@ -201,7 +234,7 @@ export function OrdersListPage() {
       ) : (
         <Paper variant="outlined">
           <TableContainer>
-            <Table size="small" sx={{ minWidth: 900 }}>
+            <Table size="small" sx={{ minWidth: 1000 }}>
               <TableHead>
                 <TableRow>
                   <TableCell sortDirection={sortBy === 'tracking_number' ? sortOrder : false}>
@@ -218,6 +251,8 @@ export function OrdersListPage() {
                   <TableCell>{t.colPickupAddress}</TableCell>
                   <TableCell>{t.colDeliveryAddress}</TableCell>
                   <TableCell>{t.colDeliveryType}</TableCell>
+                  {showsMoney ? <TableCell align="right">{t.colPrice}</TableCell> : null}
+                  {showsMoney ? <TableCell>{t.colPayment}</TableCell> : null}
                   <TableCell sortDirection={sortBy === 'desired_delivery_date' ? sortOrder : false}>
                     <TableSortLabel
                       active={sortBy === 'desired_delivery_date'}
@@ -261,6 +296,20 @@ export function OrdersListPage() {
                     <TableCell>{truncate(order.pickup_address, 32)}</TableCell>
                     <TableCell>{truncate(order.delivery_address, 32)}</TableCell>
                     <TableCell>{DELIVERY_TYPE_LABELS[order.delivery_type]}</TableCell>
+                    {showsMoney ? (
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        {formatMoney(order.price)}
+                      </TableCell>
+                    ) : null}
+                    {showsMoney ? (
+                      <TableCell>
+                        {order.payment_status ? (
+                          <InvoiceStatusChip status={order.payment_status} />
+                        ) : (
+                          '-'
+                        )}
+                      </TableCell>
+                    ) : null}
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {formatDate(order.desired_delivery_date)}
                     </TableCell>

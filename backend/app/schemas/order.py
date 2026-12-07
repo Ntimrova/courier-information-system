@@ -7,7 +7,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.core.enums import DeliveryType, OrderStatus, PackageSize
+from app.core.enums import DeliveryType, InvoiceStatus, OrderStatus, PackageSize
+from app.schemas.billing import InvoiceBrief
 from app.schemas.common import Phone, TrimmedStr
 from app.schemas.user import UserShort
 
@@ -167,6 +168,9 @@ class OrderRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
+    price: Decimal | None = None
+    distance_km: float | None = None
+    invoice: InvoiceBrief | None = None
 
 
 class OrderListItem(BaseModel):
@@ -190,6 +194,8 @@ class OrderListItem(BaseModel):
     desired_delivery_date: date
     status: OrderStatus
     created_at: datetime
+    price: Decimal | None = None
+    payment_status: InvoiceStatus | None = None
 
 
 class RouteStop(BaseModel):
@@ -199,13 +205,24 @@ class RouteStop(BaseModel):
     tracking_number: str
     stage: str = Field(description="pickup або delivery - куди саме їхати далі")
     address: str
+    recipient_name: str = ""
     lat: float
     lng: float
     status: OrderStatus
 
 
 class RouteResponse(BaseModel):
-    """Побудований маршрут: зупинки за найближчим сусідом і сумарна відстань."""
+    """Побудований маршрут: зупинки за найближчим сусідом і відстань.
+
+    `geometry` - лінія маршруту по дорогах (OSRM). Якщо OSRM недоступний,
+    `routing_source` = "straight", а лінія з'єднує зупинки напряму.
+    """
 
     stops: list[RouteStop]
-    total_distance_km: float
+    total_distance_km: float = Field(description="Сума відстаней по прямій між зупинками")
+    road_distance_km: float | None = Field(
+        default=None, description="Довжина маршруту по дорогах (OSRM)"
+    )
+    duration_min: float | None = Field(default=None, description="Орієнтовний час в дорозі")
+    geometry: list[list[float]] = Field(default_factory=list, description="Точки [lat, lng]")
+    routing_source: str = Field(default="straight", description="osrm або straight")

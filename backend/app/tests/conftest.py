@@ -28,6 +28,7 @@ TEST_DATABASE_URL = os.getenv(
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-not-for-production")
 os.environ.setdefault("GEOCODING_ENABLED", "false")
+os.environ.setdefault("ROUTING_ENABLED", "false")
 
 from alembic.config import Config as AlembicConfig  # noqa: E402
 
@@ -44,6 +45,10 @@ DEFAULT_PASSWORD = "Password123!"
 
 #: Таблиці, які очищуються перед кожним тестом.
 TABLES_TO_CLEAN = (
+    "tariffs",
+    "notifications",
+    "delivery_proofs",
+    "invoices",
     "order_status_history",
     "orders",
     "order_tracking_counters",

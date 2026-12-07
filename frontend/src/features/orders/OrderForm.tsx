@@ -19,6 +19,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { usersApi } from '@/api/endpoints';
 import { mustChooseCustomer } from '@/auth/permissions';
 import { useAuth } from '@/auth/useAuth';
+import { QuoteCard } from '@/features/orders/QuoteCard';
 import {
   emptyOrderForm,
   orderFormSchema,
@@ -256,6 +257,8 @@ export function OrderForm({
             </Stack>
           </Stack>
         </Paper>
+
+        <QuoteCard control={control} />
 
         <Paper variant="outlined" sx={{ p: 2.5 }}>
           <Typography variant="subtitle1" gutterBottom>

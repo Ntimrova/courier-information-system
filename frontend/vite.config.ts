@@ -35,7 +35,11 @@ export default defineConfig({
         // Розділяємо бандл: бібліотеки змінюються рідко, тож браузер
         // кешує їх між релізами, а не качає все заново.
         manualChunks(id: string) {
-          if (id.includes('node_modules')) return 'vendor';
+          if (!id.includes('node_modules')) return undefined;
+          // Графіки й карти потрібні лише на окремих сторінках - виносимо їх з головного vendor.
+          if (/recharts|d3-|victory-vendor|decimal\.js-light|internmap/.test(id)) return 'charts';
+          if (/leaflet/.test(id)) return 'maps';
+          return 'vendor';
           return undefined;
         },
       },

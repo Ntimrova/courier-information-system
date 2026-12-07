@@ -64,10 +64,7 @@ export function TrackingPage() {
           <Typography color="text.secondary">{t.trackingSubtitle}</Typography>
         </Stack>
 
-        <Paper
-          elevation={0}
-          sx={{ p: { xs: 2.5, sm: 3 }, border: 1, borderColor: 'divider' }}
-        >
+        <Paper elevation={0} sx={{ p: { xs: 2.5, sm: 3 }, border: 1, borderColor: 'divider' }}>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.5}
@@ -116,11 +113,7 @@ export function TrackingPage() {
               </Box>
 
               {!isTerminalFailure ? (
-                <Stepper
-                  activeStep={activeStep}
-                  alternativeLabel
-                  sx={{ overflowX: 'auto', py: 1 }}
-                >
+                <Stepper activeStep={activeStep} alternativeLabel sx={{ overflowX: 'auto', py: 1 }}>
                   {JOURNEY_STATUSES.map((status) => (
                     <Step key={status}>
                       <StepLabel>{STATUS_LABELS[status]}</StepLabel>
@@ -142,7 +135,11 @@ export function TrackingPage() {
                         </Typography>
                       ) : null}
                     </Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ whiteSpace: 'nowrap' }}
+                    >
                       {formatDateTime(entry.created_at)}
                     </Typography>
                   </Stack>

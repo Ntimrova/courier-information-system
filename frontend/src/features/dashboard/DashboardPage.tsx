@@ -61,9 +61,7 @@ export function DashboardPage() {
     <Box>
       <PageHeader
         title={`${t.dashboardGreeting}, ${user?.first_name ?? ''}!`}
-        subtitle={
-          isCustomer ? t.myOrdersTitle : isCourier ? t.navMyDeliveries : t.dashboardTitle
-        }
+        subtitle={isCustomer ? t.myOrdersTitle : isCourier ? t.navMyDeliveries : t.dashboardTitle}
         action={
           user && canCreateOrders(user.role) ? (
             <Button

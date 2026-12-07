@@ -1,6 +1,7 @@
 /** Спільний каркас: бокове меню, верхня панель, контент. */
 
 import AddIcon from '@mui/icons-material/Add';
+import BarChartIcon from '@mui/icons-material/BarChart';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -8,6 +9,8 @@ import MapIcon from '@mui/icons-material/Map';
 import MenuIcon from '@mui/icons-material/Menu';
 import PersonIcon from '@mui/icons-material/Person';
 import PeopleIcon from '@mui/icons-material/People';
+import PriceChangeIcon from '@mui/icons-material/PriceChange';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import RouteIcon from '@mui/icons-material/AltRoute';
 import {
   AppBar,
@@ -32,7 +35,15 @@ import { useState, type ReactElement } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/auth/useAuth';
-import { canCreateOrders, canSeeMap, canViewUsers } from '@/auth/permissions';
+import {
+  canCreateOrders,
+  canSeeMap,
+  canViewUsers,
+  ROLES_SEEING_ANALYTICS,
+  ROLES_SEEING_INVOICES,
+  ROLES_SEEING_TARIFFS,
+} from '@/auth/permissions';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { ROLE_LABELS, t } from '@/i18n/uk';
 
 const DRAWER_WIDTH = 248;
@@ -79,6 +90,24 @@ export function AppLayout() {
       label: t.navMap,
       icon: <MapIcon />,
       visible: canSeeMap(user.role),
+    },
+    {
+      to: '/invoices',
+      label: t.navInvoices,
+      icon: <ReceiptLongIcon />,
+      visible: ROLES_SEEING_INVOICES.includes(user.role),
+    },
+    {
+      to: '/analytics',
+      label: t.navAnalytics,
+      icon: <BarChartIcon />,
+      visible: ROLES_SEEING_ANALYTICS.includes(user.role),
+    },
+    {
+      to: '/tariffs',
+      label: t.navTariffs,
+      icon: <PriceChangeIcon />,
+      visible: ROLES_SEEING_TARIFFS.includes(user.role),
     },
     {
       to: '/users',
@@ -200,6 +229,7 @@ export function AppLayout() {
             </Typography>
           </Box>
 
+          <NotificationBell />
           <Chip label={ROLE_LABELS[user.role]} size="small" color="primary" variant="outlined" />
 
           <Tooltip title={t.navLogout}>

@@ -90,12 +90,19 @@ def test_courier_can_progress_assigned_order(
     )
 
     headers = auth_headers(client, courier.email)
-    for target in ("PICKED_UP", "IN_TRANSIT", "DELIVERED"):
+    for target in ("PICKED_UP", "IN_TRANSIT"):
         response = client.post(
             f"/api/v1/orders/{order['id']}/status", json={"status": target}, headers=headers
         )
         assert response.status_code == 200, response.text
         assert response.json()["status"] == target
+
+    # Кінцевий крок - лише з підтвердженням доставки (підпис або фото).
+    blocked = client.post(
+        f"/api/v1/orders/{order['id']}/status", json={"status": "DELIVERED"}, headers=headers
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "PROOF_REQUIRED"
 
 
 def test_courier_cannot_touch_unassigned_order(

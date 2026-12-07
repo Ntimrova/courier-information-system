@@ -11,6 +11,8 @@ from app.api.deps import CurrentUser, DbSession, PageParamsDep, make_sort_depend
 from app.core.enums import DeliveryType, OrderStatus
 from app.core.pagination import SortParams
 from app.repositories.order_repository import ORDER_SORT_FIELDS
+from app.schemas.assignment import AutoAssignAllResult, CourierSuggestion
+from app.schemas.billing import InvoiceRead, PaymentRequest
 from app.schemas.common import ErrorResponse, PageMeta, PaginatedResponse
 from app.schemas.order import (
     OrderAssignCourier,
@@ -23,6 +25,9 @@ from app.schemas.order import (
     OrderUpdate,
     RouteResponse,
 )
+from app.schemas.proof import DeliveryProofCreate, DeliveryProofRead
+from app.services.assignment_service import AssignmentService
+from app.services.invoice_service import InvoiceService
 from app.services.order_service import OrderService
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
@@ -119,8 +124,34 @@ def get_map_orders(session: DbSession, current_user: CurrentUser) -> list[OrderL
     responses={403: {"model": ErrorResponse}},
 )
 def get_route(session: DbSession, current_user: CurrentUser) -> RouteResponse:
-    stops, total_distance_km = OrderService(session).build_route(user=current_user)
-    return RouteResponse(stops=stops, total_distance_km=total_distance_km)
+    stops, total_distance_km, road = OrderService(session).build_route(user=current_user)
+    if road is not None:
+        return RouteResponse(
+            stops=stops,
+            total_distance_km=total_distance_km,
+            road_distance_km=road.distance_km,
+            duration_min=road.duration_min,
+            geometry=[[lat, lng] for lat, lng in road.geometry],
+            routing_source="osrm",
+        )
+    return RouteResponse(
+        stops=stops,
+        total_distance_km=total_distance_km,
+        geometry=[[stop.lat, stop.lng] for stop in stops],
+        routing_source="straight",
+    )
+
+
+@router.post(
+    "/auto-assign-all",
+    response_model=AutoAssignAllResult,
+    summary="Автопризначення всієї черги",
+    description="ADMIN і DISPATCHER: кожному замовленню «очікує кур'єра» підбирається "
+    "найкращий придатний кур'єр. Експрес-замовлення обробляються першими.",
+    responses={403: {"model": ErrorResponse}},
+)
+def auto_assign_all(session: DbSession, current_user: CurrentUser) -> AutoAssignAllResult:
+    return OrderService(session).auto_assign_all(user=current_user)
 
 
 @router.get(
@@ -203,6 +234,119 @@ def assign_courier(
     return OrderRead.model_validate(
         OrderService(session).assign_courier(order_id, payload.courier_id, user=current_user)
     )
+
+
+@router.get(
+    "/{order_id}/courier-suggestions",
+    response_model=list[CourierSuggestion],
+    summary="Рейтинг кур'єрів для замовлення",
+    description="ADMIN і DISPATCHER: кандидати з балами й поясненнями (зона, навантаження, "
+    "транспорт, відстань до місця забору).",
+    responses={403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def courier_suggestions(
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> list[CourierSuggestion]:
+    return AssignmentService(session).suggestions(order_id, user=current_user)
+
+
+@router.post(
+    "/{order_id}/auto-assign",
+    response_model=OrderRead,
+    summary="Призначити найкращого кур'єра автоматично",
+    responses={
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def auto_assign(
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> OrderRead:
+    return OrderRead.model_validate(
+        OrderService(session).auto_assign(order_id, user=current_user)
+    )
+
+
+@router.post(
+    "/{order_id}/deliver",
+    response_model=OrderRead,
+    summary="Підтвердити доставку підписом або фото",
+    description="Кур'єр, якому призначено замовлення (або диспетчер/адміністратор), завершує "
+    "доставку: потрібен підпис одержувача та/або фото вручення.",
+    responses={
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+def deliver_order(
+    payload: DeliveryProofCreate,
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> OrderRead:
+    return OrderRead.model_validate(
+        OrderService(session).deliver_with_proof(order_id, payload, user=current_user)
+    )
+
+
+@router.get(
+    "/{order_id}/proof",
+    response_model=DeliveryProofRead,
+    summary="Підтвердження доставки",
+    responses={403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def get_proof(
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> DeliveryProofRead:
+    return DeliveryProofRead.model_validate(
+        OrderService(session).get_proof(order_id, user=current_user)
+    )
+
+
+@router.get(
+    "/{order_id}/invoice",
+    response_model=InvoiceRead,
+    summary="Рахунок за замовлення",
+    responses={403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def get_invoice(
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> InvoiceRead:
+    return InvoiceService(session).get_for_order(order_id, user=current_user)
+
+
+@router.post(
+    "/{order_id}/payment",
+    response_model=InvoiceRead,
+    summary="Оплатити рахунок (тестовий режим)",
+    description="CUSTOMER оплачує власний рахунок карткою. Готівку підтверджує "
+    "ADMIN/DISPATCHER. Реальні гроші не списуються; картка 4000 0000 0000 0002 імітує "
+    "відмову банку.",
+    responses={
+        402: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def pay_invoice(
+    payload: PaymentRequest,
+    session: DbSession,
+    current_user: CurrentUser,
+    order_id: Annotated[int, Path(ge=1)],
+) -> InvoiceRead:
+    return InvoiceService(session).pay(order_id, payload, user=current_user)
 
 
 @router.post(

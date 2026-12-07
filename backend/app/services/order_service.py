@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.enums import (
     COURIER_SETTABLE_STATUSES,
     CUSTOMER_EDITABLE_STATUSES,
     DeliveryType,
+    InvoiceStatus,
     OrderStatus,
     UserRole,
 )
@@ -20,12 +22,14 @@ from app.core.errors import (
     ValidationError,
 )
 from app.core.pagination import Page, PageParams, SortParams
+from app.models.delivery_proof import DeliveryProof
 from app.models.order import Order
 from app.models.order_status_history import OrderStatusHistory
 from app.models.user import User
 from app.repositories.history_repository import HistoryRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.user_repository import UserRepository
+from app.schemas.assignment import AutoAssignAllResult
 from app.schemas.order import (
     OrderCancel,
     OrderCreate,
@@ -33,10 +37,21 @@ from app.schemas.order import (
     OrderUpdate,
     RouteStop,
 )
+from app.schemas.proof import DeliveryProofCreate
 from app.services import status_rules
+from app.services.assignment_service import AssignmentService
 from app.services.geo import haversine_km, nearest_neighbor_order
 from app.services.geocoding import geocode_address
+from app.services.invoice_service import InvoiceService
+from app.services.notification_service import NotificationService
+from app.services.routing import RoadRoute, road_route
+from app.services.tariff_service import TariffService
 from app.services.tracking import generate_tracking_number
+
+#: Поля, зміна яких перераховує вартість.
+PRICE_FIELDS = frozenset(
+    {"package_weight", "package_size", "delivery_type", "pickup_address", "delivery_address"}
+)
 
 #: Ролі, що бачать усі замовлення.
 ORDER_READ_ALL_ROLES: frozenset[UserRole] = frozenset({UserRole.ADMIN, UserRole.DISPATCHER})
@@ -198,6 +213,10 @@ class OrderService:
         )
         self.orders.add(order)
 
+        # Тарифікація: вартість і рахунок з'являються разом із замовленням.
+        TariffService(self.session).price_order(order)
+        InvoiceService(self.session).issue_for_order(order)
+
         # Перший запис в історії: замовлення з'явилося в системі.
         self.history.record(
             order_id=order.id,
@@ -206,6 +225,7 @@ class OrderService:
             changed_by_user_id=user.id,
             comment="Замовлення створено",
         )
+        NotificationService(self.session).order_created(order)
         self.orders.commit()
         self.session.refresh(order)
         return self.orders.get_by_id(order.id)  # type: ignore[return-value]
@@ -258,6 +278,14 @@ class OrderService:
         if "delivery_address" in changes:
             order.delivery_lat, order.delivery_lng = self._geocode(order.delivery_address)
 
+        # Після оплати вартість фіксується; до оплати - перераховується.
+        invoice_service = InvoiceService(self.session)
+        if PRICE_FIELDS & changes.keys() and not (
+            order.invoice is not None and order.invoice.status == InvoiceStatus.PAID
+        ):
+            TariffService(self.session).price_order(order)
+            invoice_service.refresh_amount(order)
+
         self.orders.commit()
         self.session.refresh(order)
         return self.orders.get_by_id(order.id)  # type: ignore[return-value]
@@ -279,6 +307,11 @@ class OrderService:
         if user.role == UserRole.COURIER:
             if order.courier_id != user.id:
                 raise PermissionDeniedError("Це замовлення призначено не вам")
+            if payload.status == OrderStatus.DELIVERED:
+                raise BusinessRuleError(
+                    "Доставку підтверджують підписом або фото: використайте /orders/{id}/deliver",
+                    code="PROOF_REQUIRED",
+                )
             if payload.status not in COURIER_SETTABLE_STATUSES:
                 raise PermissionDeniedError(
                     "Кур'єр може лише просувати доставку: забрано, у дорозі, доставлено "
@@ -291,7 +324,9 @@ class OrderService:
 
         return self._apply_status(order, payload.status, user=user, comment=payload.comment)
 
-    def assign_courier(self, order_id: int, courier_id: int, *, user: User) -> Order:
+    def assign_courier(
+        self, order_id: int, courier_id: int, *, user: User, auto: bool = False
+    ) -> Order:
         """Диспетчер/адмін призначає кур'єра на замовлення, що очікує забору."""
         if user.role not in ASSIGN_COURIER_ROLES:
             raise PermissionDeniedError("Призначати кур'єра можуть лише диспетчер і адміністратор")
@@ -308,13 +343,83 @@ class OrderService:
         if not courier.is_active:
             raise BusinessRuleError("Обліковий запис кур'єра заблоковано")
 
-        order.courier_id = courier.id
+        order.courier = courier
+        prefix = "Автопризначення" if auto else "Призначено кур'єра"
         return self._apply_status(
             order,
             OrderStatus.COURIER_ASSIGNED,
             user=user,
-            comment=f"Призначено кур'єра: {courier.full_name}",
+            comment=f"{prefix}: {courier.full_name}",
         )
+
+    def auto_assign(self, order_id: int, *, user: User) -> Order:
+        """Призначає найкращого придатного кур'єра за рейтингом."""
+        courier_id = AssignmentService(self.session).best_courier_id(order_id, user=user)
+        return self.assign_courier(order_id, courier_id, user=user, auto=True)
+
+    def auto_assign_all(self, *, user: User) -> AutoAssignAllResult:
+        """Розподіляє всю чергу «очікує кур'єра»; що не вдалося - лишається диспетчеру."""
+        if user.role not in ASSIGN_COURIER_ROLES:
+            raise PermissionDeniedError("Призначати кур'єра можуть лише диспетчер і адміністратор")
+        assigned = 0
+        notes: list[str] = []
+        for order_id in AssignmentService(self.session).waiting_order_ids():
+            try:
+                self.auto_assign(order_id, user=user)
+                assigned += 1
+            except BusinessRuleError as error:
+                order = self.orders.get_by_id(order_id)
+                tracking = order.tracking_number if order else str(order_id)
+                notes.append(f"{tracking}: {error.message}")
+        return AssignmentService.summarize(assigned, notes)
+
+    def deliver_with_proof(
+        self, order_id: int, payload: DeliveryProofCreate, *, user: User
+    ) -> Order:
+        """Вручення з підписом одержувача та/або фото - єдиний шлях кур'єра до DELIVERED."""
+        order = self.orders.get_by_id(order_id)
+        if order is None:
+            raise NotFoundError("Замовлення не знайдено", code="ORDER_NOT_FOUND")
+        if user.role == UserRole.COURIER:
+            if order.courier_id != user.id:
+                raise PermissionDeniedError("Це замовлення призначено не вам")
+        elif user.role not in ASSIGN_COURIER_ROLES:
+            raise PermissionDeniedError("Підтвердити доставку може кур'єр або диспетчер")
+
+        status_rules.ensure_transition_allowed(order.status, OrderStatus.DELIVERED)
+
+        self.session.add(
+            DeliveryProof(
+                order_id=order.id,
+                recipient_name=payload.recipient_name or order.recipient_name,
+                signature_data=payload.signature_data,
+                photo_data=payload.photo_data,
+                note=payload.note,
+                created_by_id=user.id,
+            )
+        )
+        proofs = [
+            label
+            for label, value in (("підпис", payload.signature_data), ("фото", payload.photo_data))
+            if value
+        ]
+        return self._apply_status(
+            order,
+            OrderStatus.DELIVERED,
+            user=user,
+            comment=f"Доставлено, підтвердження: {' і '.join(proofs)}",
+        )
+
+    def get_proof(self, order_id: int, *, user: User) -> DeliveryProof:
+        order = self.get_order(order_id, user=user)
+        proof = self.session.execute(
+            select(DeliveryProof).where(DeliveryProof.order_id == order.id)
+        ).scalar_one_or_none()
+        if proof is None:
+            raise NotFoundError(
+                "Підтвердження доставки ще немає", code="PROOF_NOT_FOUND"
+            )
+        return proof
 
     def list_map_orders(self, *, user: User) -> list[Order]:
         """Активні замовлення з координатами - для карти ADMIN/DISPATCHER."""
@@ -327,7 +432,7 @@ class OrderService:
             if order.pickup_lat is not None or order.delivery_lat is not None
         ]
 
-    def build_route(self, *, user: User) -> tuple[list[RouteStop], float]:
+    def build_route(self, *, user: User) -> tuple[list[RouteStop], float, RoadRoute | None]:
         """Маршрут кур'єра на сьогодні: найближчий сусід за координатами."""
         if user.role != UserRole.COURIER:
             raise PermissionDeniedError("Маршрут доступний лише кур'єру")
@@ -362,6 +467,7 @@ class OrderService:
                     tracking_number=order.tracking_number,
                     stage=stage,
                     address=address,
+                    recipient_name=order.recipient_name,
                     lat=lat,
                     lng=lng,
                     status=order.status,
@@ -372,7 +478,8 @@ class OrderService:
         for first, second in zip(stops, stops[1:], strict=False):
             total_distance += haversine_km(first.lat, first.lng, second.lat, second.lng)
 
-        return stops, round(total_distance, 2)
+        road = road_route([(stop.lat, stop.lng) for stop in stops])
+        return stops, round(total_distance, 2), road
 
     def cancel_order(self, order_id: int, payload: OrderCancel, *, user: User) -> Order:
         """Скасування замовлення."""
@@ -419,6 +526,9 @@ class OrderService:
             changed_by_user_id=user.id,
             comment=comment,
         )
+        if new_status == OrderStatus.CANCELLED:
+            InvoiceService(self.session).on_order_cancelled(order)
+        NotificationService(self.session).status_changed(order, new_status)
         self.orders.commit()
         self.session.refresh(order)
         return self.orders.get_by_id(order.id)  # type: ignore[return-value]
