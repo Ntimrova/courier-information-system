@@ -182,6 +182,30 @@ class OrderService:
         coords = geocode_address(address)
         return coords if coords is not None else (None, None)
 
+    def _backfill_coordinates(self, orders: list[Order], *, limit: int = 8) -> None:
+        """Дозаповнює координати замовлень, яким їх не вдалося визначити раніше.
+
+        Неоплачений рахунок перераховується: відстань тепер відома, а не умовні 5 км.
+        """
+        from app.core.config import settings
+
+        if not settings.geocoding_enabled:
+            return
+        changed = False
+        for order in [o for o in orders if o.pickup_lat is None or o.delivery_lat is None][:limit]:
+            if order.pickup_lat is None:
+                order.pickup_lat, order.pickup_lng = self._geocode(order.pickup_address)
+            if order.delivery_lat is None:
+                order.delivery_lat, order.delivery_lng = self._geocode(order.delivery_address)
+            if order.pickup_lat is not None and order.delivery_lat is not None:
+                paid = order.invoice is not None and order.invoice.status == InvoiceStatus.PAID
+                if not paid:
+                    TariffService(self.session).price_order(order)
+                    InvoiceService(self.session).refresh_amount(order)
+            changed = True
+        if changed:
+            self.orders.commit()
+
     def create_order(self, payload: OrderCreate, *, user: User) -> Order:
         if user.role not in ORDER_WRITE_ROLES:
             raise PermissionDeniedError("Ця роль не може створювати замовлення")
@@ -426,6 +450,7 @@ class OrderService:
         if user.role not in ORDER_READ_ALL_ROLES:
             raise PermissionDeniedError("Карта доступна лише ADMIN і DISPATCHER")
         orders = self.orders.list_active_with_coordinates()
+        self._backfill_coordinates(orders)
         return [
             order
             for order in orders
@@ -438,6 +463,7 @@ class OrderService:
             raise PermissionDeniedError("Маршрут доступний лише кур'єру")
 
         orders = self.orders.list_active_for_courier(user.id)
+        self._backfill_coordinates(orders)
 
         points: list[tuple[int, float, float]] = []
         stage_by_order: dict[int, str] = {}

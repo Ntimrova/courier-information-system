@@ -729,3 +729,48 @@ def test_route_falls_back_when_osrm_fails(
     response = client.get(f"{BASE}/orders/route", headers=auth_headers(client, courier.email))
     assert response.status_code == 200
     assert response.json()["routing_source"] == "straight"
+
+
+# ---------------------------------------------------------------------------
+# Геокодування
+# ---------------------------------------------------------------------------
+
+
+def test_geocoder_user_agent_is_ascii() -> None:
+    from app.services.geocoding import USER_AGENT
+
+    assert USER_AGENT.isascii()
+
+
+def test_route_backfills_missing_coordinates(
+    client: TestClient, db_session, customer, dispatcher, courier, monkeypatch  # noqa: ANN001
+) -> None:
+    order = create_order_as(client, customer.email)
+    advance_to_waiting(client, order["id"], dispatcher.email)
+    client.post(
+        f"{BASE}/orders/{order['id']}/assign-courier",
+        json={"courier_id": courier.id},
+        headers=auth_headers(client, dispatcher.email),
+    )
+    assert db_session.get(Order, order["id"]).pickup_lat is None
+
+    from app.services import order_service
+
+    monkeypatch.setattr(settings, "geocoding_enabled", True)
+    monkeypatch.setattr(order_service, "geocode_address", lambda address: (50.45, 30.52))
+
+    body = client.get(f"{BASE}/orders/route", headers=auth_headers(client, courier.email)).json()
+    assert len(body["stops"]) == 1
+    updated = db_session.get(Order, order["id"])
+    db_session.refresh(updated)
+    assert updated.pickup_lat == 50.45 and updated.delivery_lat == 50.45
+
+
+def test_address_normalization() -> None:
+    from app.services.geocoding import normalize_address
+
+    assert (
+        normalize_address("м. Київ, вул. Хрещатик, 22, кв. 14") == "Київ, вулиця Хрещатик, 22"
+    )
+    assert normalize_address("м. Київ, пр. Науки, 12, під'їзд 2") == "Київ, проспект Науки, 12"
+    assert normalize_address("м. Львів, бул. Шевченка, 5, офіс 3") == "Львів, бульвар Шевченка, 5"
